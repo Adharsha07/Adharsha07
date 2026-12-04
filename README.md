@@ -75,7 +75,7 @@ src/
   ui/            diagram, controls, inspector and interactive widgets (no architecture-specific logic except widgets)
 ```
 
-Rules of thumb: `data/` and `sim/` never import from `ui/`; `ui/` never contains lesson text; an architecture definition is plain data (plus calls into `sim/` to compute example payloads), so the same diagram, inspector and playback controls render every architecture.
+Rules of thumb: `core/`, `data/` and `sim/` never import from `ui/`; lesson text lives in the architecture definitions, and the only topic-specific UI is the optional widgets; an architecture definition is plain data (plus calls into `sim/` to compute example payloads), so the same diagram, inspector and playback controls render every architecture.
 
 </details>
 
