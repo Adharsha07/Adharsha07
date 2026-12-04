@@ -29,3 +29,129 @@ I build hands-on AI engineering projects: search and retrieval, answers grounded
 - **AI and ML:** retrieval and RAG, LLM evaluation, local models (Qwen), scikit-learn, statsmodels, arch
 - **Data:** pandas, NumPy, Matplotlib, Jupyter, MySQL, SQLite
 - **Delivery:** Docker, GitHub Actions, GitHub Pages
+
+---
+
+## AI Architecture Explorer
+
+An interactive, captioned map of how AI applications work end to end: the systems that prepare data, the path a request takes, how the model or index is used, and how operators monitor the result. Open it, press **Play**, and click any component to see what arrives, what happens inside, what leaves, why it exists, its tradeoffs and how it fails.
+
+Everything runs in the browser. There is no backend, no API key and no network call. All data is fictional and every simulated part is labelled.
+
+| Architecture | What it teaches |
+| --- | --- |
+| **RAG with citations** | Chunking and overlap, embeddings, vector search with cosine similarity, inverted index and BM25, hybrid rank fusion (RRF), an evidence gate, context assembly and citation verification. Five runs: build the index, ask a question, no evidence (ambiguous), expired token (failure), investigate a stale answer (operator). |
+| **Prediction service** | Raw record to features, a time-based train/validation/test split, training, metrics (AUC, precision, recall, log loss), a promotion gate and model registry, serving with an uncertainty band, and where the threshold changes the decision. Five runs including an uncertain prediction, an invalid request and an operator tracing falling alerts to a renamed upstream field. |
+| **Agent workflow (from this README)** | A smaller map derived from the HealthIntel AI line in the table above (policy retrieval, a seven-day outlook, human approval, an audit history). That line is all this repository says about the project, so the internals shown here are assumptions and are labelled as such. Four runs: recommend and approve, a failing citation check, preparing the data, and an auditor reviewing a decision. |
+
+<details>
+<summary><b>Run it locally</b></summary>
+
+Requires Node.js 22.12 or newer (the test runner needs it).
+
+```bash
+npm ci            # install exactly what package-lock.json pins
+npm run dev       # http://localhost:5173/Adharsha07/
+npm test          # unit tests and architecture-definition checks
+npm run build     # type-check and production build into dist/
+npm run preview   # serve dist/ at http://localhost:4173/Adharsha07/
+```
+
+The site is served under the repository sub-path (`/Adharsha07/`), exactly as on GitHub Pages, so a local build catches broken asset paths. To use a different path, set `BASE_PATH`, for example `BASE_PATH=/ npm run build`.
+
+**Keyboard:** `←` `→` step back and forward, `Space` plays or pauses, `R` resets. `Tab` moves between components and `Enter` opens one. Motion is removed when the operating system asks for reduced motion.
+
+</details>
+
+<details>
+<summary><b>How it is organised</b></summary>
+
+```
+src/
+  core/          architecture schema (types.ts), graph helpers and validation, playback state machine
+  data/          synthetic data only: docs corpus, delivery orders, policies
+  sim/           simulation logic: tokenizer, chunker, BM25, embeddings, fusion, logistic regression, metrics
+  architectures/ one definition per architecture: components, connections, lessons, scenarios
+  ui/            diagram, controls, inspector and interactive widgets (no architecture-specific logic except widgets)
+```
+
+Rules of thumb: `data/` and `sim/` never import from `ui/`; `ui/` never contains lesson text; an architecture definition is plain data (plus calls into `sim/` to compute example payloads), so the same diagram, inspector and playback controls render every architecture.
+
+</details>
+
+<details>
+<summary><b>Add an architecture</b></summary>
+
+1. **Data.** Put any synthetic data in `src/data/` and any real computation (scoring, metrics, parsing) in `src/sim/`. Keep both free of UI code.
+2. **Definition.** Create `src/architectures/my-arch.ts` that default-exports a function returning an `Architecture` (see `src/core/types.ts`):
+
+   ```ts
+   export default function build(): Architecture {
+     return {
+       id: 'my-arch', title: '…', short: '…', summary: '…', setting: 'fictional setting',
+       stack: ['…'], assumptions: ['what is simulated, what is assumed'],
+       size: { w: 1280, h: 700 },                                  // diagram units
+       zones: [{ id: 'z1', label: 'Service', trust: 'internal', x: 20, y: 40, w: 400, h: 112 }],
+       nodes: [{ id: 'api', label: 'API', sub: 'FastAPI', kind: 'service', zone: 'z1', x: 120, y: 105,
+                 phases: ['request'], lesson: { tagline, arrives, happens: ['what the component does, step by step'], leaves, why, tradeoff, failure } }],
+       edges: [{ id: 'a-b', from: 'api', to: 'db', label: 'validated request', phase: 'request' }],
+       scenarios: [{ id: 'ok', title: 'Happy path', kind: 'success', blurb: '…', params: {},
+         steps: [{ phase: 'request', title: '…', caption: '…', edge: 'a-b', payload: { title, format: 'json', body, tag: 'simulated' } }] }],
+       data: {}, defaultScenario: 'ok',
+     };
+   }
+   ```
+
+   - A **step** lights one connection (`edge`, optionally `reverse`) or one or more components (`focus`). `moves` names what travels. `payload` is shown on the connection's step and automatically appears in the inspector of the components it arrives at or leaves.
+   - A step with `error` ends the run: set `severity: 'notice'` for an ambiguous outcome (an abstention, a hand-off to a person). Each architecture needs a success run and at least one failure or ambiguous run.
+   - `phases` on a component say when it runs (`ahead`, `request`, `background`, `ops`). A component with two or more phases is drawn as a place where flows meet.
+   - Components in zones of different `trust` levels automatically get a trust-boundary shield on the connection between them.
+3. **Register it** with one line in `REGISTRY` in `src/architectures/index.ts` (definitions load lazily, so an extra architecture costs nothing on first load):
+
+   ```ts
+   { id: 'my-arch', short: 'My architecture', blurb: 'One line for the tab tooltip', load: () => import('./my-arch').then((m) => m.default()) },
+   ```
+
+   `src/architectures/helpers.ts` has small builders (`zone`, `payload`, `json`, `table`) that keep definitions short.
+4. **Optional widgets.** Reference interactive widgets by id in `lesson.widgets`. Reuse existing ones (`rag.*`, `ml.*`) or add a React component in `src/ui/widgets/` and register it with `registerWidgets({ 'my.widget': Component })`.
+5. **Check it.** `npm test` runs `validateArchitecture` on every registered architecture and reports duplicate or unknown ids, steps that point nowhere, an error step that is not last, a missing failed or ambiguous run and incomplete lessons. The same test file checks that every component lies inside the diagram and that no two overlap, and that failing runs end on their error step.
+
+</details>
+
+<details>
+<summary><b>Deploy to GitHub Pages</b></summary>
+
+The workflow `.github/workflows/deploy.yml` runs the tests and the production build on every push, so a branch shows problems before it is merged, and it publishes to GitHub Pages only for commits on the default branch (`main`). It passes `BASE_PATH=/<repository-name>/` to the build and fails if the built page links to root-relative assets, so no code change is needed if the repository is renamed.
+
+One-time repository settings:
+
+1. **Settings → Pages → Build and deployment → Source: GitHub Actions.** (Do not pick “Deploy from a branch”.)
+2. **Settings → Environments → github-pages:** keep the default rule that allows deployments from `main`. If you add branch protection there, `main` must be allowed.
+3. **Settings → Actions → General → Workflow permissions:** the default read access is enough; the workflow requests `pages: write` and `id-token: write` itself.
+4. Merge the work to `main` (or run the workflow manually from the Actions tab on `main`). The first run creates the `github-pages` environment and prints the site URL in the deploy job.
+
+The site then lives at `https://<user>.github.io/<repository>/`.
+
+**Verify a build** against a running preview or the deployed URL. The script needs Playwright, which is not a project dependency, so install it once outside the project (`npm i -g playwright && npx playwright install chromium`):
+
+```bash
+npm run build
+npm run preview &                     # serves http://localhost:4173/Adharsha07/
+NODE_PATH=$(npm root -g) node scripts/verify.cjs http://localhost:4173/Adharsha07/
+```
+
+The script plays every scenario of every architecture to the end, checks that failure runs stop with their cause and caller response, opens every component, exercises Play/Pause/Back/Reset and the keyboard, checks reduced motion and the mobile layout, and fails if any request leaves the repository sub-path or returns an error.
+
+</details>
+
+<details>
+<summary><b>What is real and what is simulated</b></summary>
+
+- **Computed live from the demo data:** chunk boundaries, tokenisation, BM25 scores, cosine similarity, rank fusion, the evidence gate, context assembly, citation support checks, the trained prediction models, every metric and confusion matrix, PSI drift scores and threshold effects.
+- **Illustrative:** the embedding vectors (an 8-concept hand-built lexicon, not a trained model).
+- **Simulated:** language-model output, request ids, latencies, timestamps, log lines and deployment steps.
+- **Synthetic:** every document, order, policy and person.
+
+Payloads are tagged (simulated, illustrative, computed or synthetic) wherever it matters. Open **About & assumptions** in the app for the full list per architecture. The reference site AI Atlas (aiatlas.codefirsttech.ai) inspired the captioned, step-by-step diagram idea; the visual design and all content here are original.
+
+</details>

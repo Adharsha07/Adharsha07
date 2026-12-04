@@ -1,0 +1,61 @@
+name: Test, build and deploy
+
+# Every push is tested and built, so a branch shows problems before it is merged.
+# Only a commit on the default branch (main) is published to GitHub Pages.
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests and architecture-definition checks
+        run: npm test
+      - name: Build for the repository sub-path
+        run: npm run build
+        env:
+          # https://<user>.github.io/<repository>/  ->  base "/<repository>/"
+          BASE_PATH: /${{ github.event.repository.name }}/
+      - name: Check that built assets load from the sub-path
+        run: |
+          base="/${{ github.event.repository.name }}/"
+          grep -Eq "(src|href)=\"${base}assets/[^\"]+\.js\"" dist/index.html
+          grep -Eq "(src|href)=\"${base}assets/[^\"]+\.css\"" dist/index.html
+          if grep -Eq "(src|href)=\"/assets/" dist/index.html; then
+            echo "root-relative asset URL found: the page would break on GitHub Pages" >&2
+            exit 1
+          fi
+      - name: Upload the site
+        if: github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    # One deployment at a time; let a running one finish.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
