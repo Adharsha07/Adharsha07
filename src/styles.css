@@ -334,13 +334,13 @@ svg.chart { width: 100%; height: auto; display: block; background: var(--paper-2
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 table.matrix { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; font-size: 12.5px; }
 table.matrix th { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); text-align: center; padding: 2px; vertical-align: bottom; }
-table.matrix thead th:first-child { width: 25%; }
+table.matrix thead th:first-child { width: 24%; }
 table.matrix th[scope='row'] { text-align: left; text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--ink); line-height: 1.2; }
 table.matrix th.run { color: var(--ink); }
 table.matrix th small { display: block; font-size: 10px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--request-ink); }
 table.matrix td { padding: 0; }
 table.matrix tr.sep th, table.matrix tr.sep td { padding-top: 6px; }
-table.matrix button { width: 100%; min-height: 36px; padding: 0 2px; border-radius: 8px; border: 1.5px solid var(--line-strong); background: var(--paper-2); font-size: 12px; font-weight: 700; white-space: nowrap; }
+table.matrix button { width: 100%; min-height: 36px; padding: 0 2px; border-radius: 8px; border: 1.5px solid var(--line-strong); background: var(--paper-2); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 table.matrix button.allow { background: #e6f4ea; color: #1b5e30; }
 table.matrix button.limited { background: #fff0cc; color: #6b4300; }
 table.matrix button.deny { background: #fdecea; color: #8f1d22; }
