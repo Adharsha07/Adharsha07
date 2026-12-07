@@ -1,0 +1,14 @@
+{
+  "baseline": "rf_demand",
+  "treatment": "rf_demand_cleanlag",
+  "hours": 4298,
+  "days": 183,
+  "mae_baseline": 33.800305838181416,
+  "mae_treatment": 33.519258258017445,
+  "delta_mae": -0.28104758016397924,
+  "ci95_low": -1.1284258312762385,
+  "ci95_high": 0.38446457037397036,
+  "significant_at_95": false,
+  "share_hours_improved": 0.48604001861330853,
+  "n_boot": 5000
+}

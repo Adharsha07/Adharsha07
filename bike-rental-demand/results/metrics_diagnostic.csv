@@ -1,0 +1,5 @@
+model,label,hours,MAE,RMSE,bias_mean_error,MAE_vs_benchmark
+rf_demand,Random forest: calendar + past demand,4298,33.800305838181416,54.71291123384419,-1.5546217214808205,
+rf_demand_lagcal,RF: calendar + past demand + last week's holiday flag,4298,33.89245724143095,54.855291170446826,-2.2192646236561484,
+rf_weather,Random forest: calendar + past demand + weather,4298,34.4419375016716,54.95174401120773,-3.4165288767590725,
+rf_weather_lagcal,RF: calendar + past demand + weather + last week's holiday flag,4298,34.12530814512892,54.65140240558461,-3.716341568609317,

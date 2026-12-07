@@ -1,0 +1,4 @@
+model,label,hours,MAE,RMSE,bias_mean_error,MAE_vs_benchmark
+weekly_naive,Same hour last week (benchmark),4298,62.563285248953,106.46422727450638,6.256630991158678,0.0
+rf_demand,Random forest: calendar + past demand,4298,57.414875000127026,98.40973928304511,-26.434671986632107,-5.148410248825975
+rf_weather,Random forest: calendar + past demand + weather,4298,57.57046377878595,98.53960101422192,-27.100395431690455,-4.992821470167051

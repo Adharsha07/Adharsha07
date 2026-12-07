@@ -1,0 +1,5 @@
+model,label,hours,MAE,RMSE,bias_mean_error,MAE_vs_benchmark
+weekly_naive,Same hour last week (benchmark),4298,62.563285248953,106.46422727450638,6.256630991158678,0.0
+rf_demand,Random forest: calendar + past demand,4298,33.800305838181416,54.71291123384419,-1.5546217214808205,-28.762979410771585
+rf_weather,Random forest: calendar + past demand + weather,4298,34.4419375016716,54.95174401120773,-3.4165288767590725,-28.121347747281398
+rf_weather_perfect,"RF + perfect weather forecast (ceiling, supplementary)",4298,34.4729531420459,55.146328481020326,-3.6316504551778666,-28.0903321069071
