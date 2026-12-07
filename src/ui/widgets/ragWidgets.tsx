@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import type { RagData } from '../../architectures/rag';
 import { scoreChunk } from '../../sim/bm25';
 import { CONCEPTS, cosine, dot, embed, magnitude } from '../../sim/embed';
@@ -6,22 +6,12 @@ import { assembleContext, checkClaim, RAG_CONFIG, retrieve } from '../../sim/rag
 import { RRF_K } from '../../sim/fusion';
 import { chunkWords, stem, tokenize, words } from '../../sim/text';
 import { registerWidgets, type WidgetProps } from './registry';
+import { W } from './Widget';
 
 const f = (n: number, d = 2) => n.toFixed(d);
 const useData = (p: WidgetProps) => p.arch.data as RagData;
 const queryOf = (p: WidgetProps) => (typeof p.scenario.params.query === 'string' ? p.scenario.params.query : useDataQuery(p));
 const useDataQuery = (p: WidgetProps) => (p.arch.data as RagData).defaultQuery;
-
-function W({ title, lead, children, note }: { title: string; lead?: string; children: ReactNode; note?: string }) {
-  return (
-    <div className="widget">
-      <h4>{title}</h4>
-      {lead && <p className="lead">{lead}</p>}
-      {children}
-      {note && <p className="note">{note}</p>}
-    </div>
-  );
-}
 
 /* ---------------------------------------------------------------- docs */
 function DocsWidget(p: WidgetProps) {

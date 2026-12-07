@@ -1,26 +1,16 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import type { PredictionData } from '../../architectures/prediction';
 import { HISTORY, RECENT_BROKEN, RECENT_OK, type RawOrder } from '../../data/orders';
 import { BAND_Z, auc, confusion, logLoss, rocPoints, scoreRows, type FeatureName, type Model } from '../../sim/ml';
 import { DECISION_TEXT, GATE, RECALL_TARGET, SPLIT, decide, score, validateRaw } from '../../sim/predictionEngine';
 import { rng } from '../../sim/rng';
 import { registerWidgets, type WidgetProps } from './registry';
+import { W } from './Widget';
 
 const f = (n: number, d = 2) => n.toFixed(d);
 const pc = (n: number, d = 0) => `${(n * 100).toFixed(d)}%`;
 const useData = (p: WidgetProps) => p.arch.data as PredictionData;
 const recordOf = (p: WidgetProps): RawOrder => (p.scenario.params.record as RawOrder) ?? (useData(p).records[0].raw as unknown as RawOrder);
-
-function W({ title, lead, children, note }: { title: string; lead?: string; children: ReactNode; note?: string }) {
-  return (
-    <div className="widget">
-      <h4>{title}</h4>
-      {lead && <p className="lead">{lead}</p>}
-      {children}
-      {note && <p className="note">{note}</p>}
-    </div>
-  );
-}
 
 function Confusion({ c }: { c: ReturnType<typeof confusion> }) {
   return (

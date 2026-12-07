@@ -25,12 +25,12 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
   ok('built asset URLs use the repository subpath', scripts.filter((s) => /\.(js|css|svg)/.test(s)).every((s) => new URL(s, BASE).pathname.startsWith(base)), scripts.join(' '));
 
   const archs = await page.$$eval('nav.arch-tabs button.tab:not(.about)', (b) => b.map((x) => x.textContent));
-  ok('three architectures are listed', archs.length === 3, archs.join(' | '));
+  ok('four architectures are listed', archs.length === 4, archs.join(' | '));
 
-  const ids = ['rag', 'prediction', 'agent'];
+  const ids = ['rag', 'prediction', 'agent', 'healthcare'];
   for (const id of ids) {
     await page.goto(`${BASE}#/${id}`);
-    await page.waitForSelector('svg.diagram g.node');
+    await page.waitForSelector(`main[data-arch="${id}"] svg.diagram g.node`);
     await page.waitForTimeout(150);
     const nodeCount = await page.locator('g.node').count();
     const chips = await page.$$eval('.scn', (b) => b.map((x) => x.textContent));
@@ -80,7 +80,7 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
 
   // playback controls on the RAG success walkthrough
   await page.goto(`${BASE}#/rag/ask`);
-  await page.waitForSelector('svg.diagram');
+  await page.waitForSelector('main[data-arch="rag"] svg.diagram');
   await page.selectOption('select[aria-label="Playback speed"]', '2');
   await page.click('button[aria-label="Play walkthrough"]');
   await page.waitForTimeout(3300);
@@ -115,12 +115,57 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
   ok('search comparison: keyword finds the identifier, semantic has no signal', (await page.locator('.widget >> text=No signal').count()) === 1);
 
   await page.goto(`${BASE}#/prediction/predict`);
-  await page.waitForSelector('svg.diagram');
+  await page.waitForSelector('main[data-arch="prediction"] svg.diagram');
   await page.locator('g.node[aria-label^="Decision rule"]').click();
   const d0 = await page.locator('.decision').first().innerText();
   await page.fill('#th', '0.9');
   const d1 = await page.locator('.decision').first().innerText();
   ok('threshold slider changes the application decision', d0 !== d1, `${d0.slice(-45)} → ${d1.slice(-45)}`);
+
+  // healthcare assistant: map details and widgets
+  await page.goto(`${BASE}#/healthcare`);
+  await page.waitForSelector('main[data-arch="healthcare"] svg.diagram g.node');
+  const tags = (await page.$$eval('text.edge-tag', (t) => t.map((x) => x.textContent))).sort().join(',');
+  ok('[healthcare] the review decision shows its Yes and No branches on the map', tags === 'No,Yes', tags);
+  const zoneLabelsAbove = await page.evaluate(() => {
+    const svg = document.querySelector('svg.diagram');
+    const kids = [...svg.children];
+    const lastEdge = Math.max(...kids.map((k, i) => (k.classList.contains('edge') ? i : -1)));
+    const firstLabel = Math.min(...kids.map((k, i) => (k.classList.contains('zone-label') ? i : 1e9)));
+    return firstLabel > lastEdge;
+  });
+  ok('[healthcare] zone names are drawn above the connections so a line never runs through them', zoneLabelsAbove);
+
+  await page.locator('g.node[aria-label^="Authentication"]').click();
+  await page.locator('table.matrix button[aria-label^="Healthcare analyst, Clinical Document Intelligence"]').click();
+  const denied = await page.locator('.widget .decision').first().innerText();
+  await page.locator('table.matrix button[aria-label^="Doctor, Clinical Knowledge Assistant"]').click();
+  const allowed = await page.locator('.widget .decision').first().innerText();
+  ok('[healthcare] role matrix: an analyst is denied documents, a doctor is allowed policies', /DENY/.test(denied) && /ALLOW/.test(allowed), `${denied.split('\n')[0]} | ${allowed.split('\n')[0]}`);
+  await page.fill('#hp-text', 'Summarise the letter for Aiden Marsh (MRN 4820193).');
+  const marks = await page.locator('mark.phi-mark').count();
+  const redacted = await page.locator('.widget .calc.wrap').innerText();
+  ok('[healthcare] PHI widget finds the name and record number and shows placeholders', marks === 2 && /\[NAME_1\]/.test(redacted) && /\[MRN_1\]/.test(redacted), redacted.replace(/\s+/g, ' '));
+  await page.selectOption('#hp-role', 'analyst');
+  ok('[healthcare] PHI widget: an analyst is refused when identifiers are present, and nothing is passed on', (await page.locator('.verdict.bad').count()) === 1 && (await page.locator('.widget .calc.wrap').count()) === 0);
+  await page.fill('#hp-text', 'Did Aiden eat lunch today?');
+  ok('[healthcare] PHI widget points out a first name the rules did not recognise', /left alone: Aiden/.test(await page.locator('.note.warn').innerText()));
+
+  await page.locator('g.node[aria-label^="Identify User Intent"]').click();
+  await page.fill('#hi-text', 'Show me the report for ward 4.');
+  const vague = await page.locator('.widget .decision').innerText();
+  await page.fill('#hi-text', 'Forecast ED patient volume for the next 7 days');
+  const fcast = await page.locator('.widget .decision').innerText();
+  await page.selectOption('#hi-role', 'analyst');
+  await page.fill('#hi-text', 'Summarise the latest discharge letter and list the medications.');
+  const refused = await page.locator('.widget .decision').innerText();
+  ok('[healthcare] router: asks when unclear, routes a clear question, and applies the role check after routing', /^Unclear/.test(vague) && /Route to Patient Volume Forecasting/.test(fcast) && /refused for this role/.test(refused), `${vague.split('\n')[0]} | ${fcast.split('\n')[0]} | ${refused.split('\n')[0]}`);
+
+  await page.locator('g.node[aria-label^="Human Review Required"]').click();
+  const noRev = await page.locator('.widget .decision').innerText();
+  await page.locator('label.check', { hasText: 'recommends an action' }).click();
+  const rev = await page.locator('.widget .decision').innerText();
+  ok('[healthcare] review rules: nothing applies by default, and a proposed action sends it to a person', /No review needed/.test(noRev) && /person must review/i.test(rev), `${noRev.split('\n')[0]} → ${rev.split('\n')[0]}`);
 
   // reduced motion
   const rm = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
@@ -147,6 +192,11 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
   ok('mobile: no horizontal page overflow, dock stays pinned, leaves room for the inspector', overflow <= 0 && dockTop === 0 && dockH < 844 * 0.62, `overflow=${overflow} dockTop=${dockTop} dockH=${dockH}/844`);
   const btn = await mp.$eval('button[aria-label="Next step"]', (b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
   ok('mobile: tap targets are at least 40px', btn[0] >= 40 && btn[1] >= 40, btn.join('x'));
+  await mp.goto(`${BASE}#/healthcare/blocked`);
+  await mp.waitForSelector('svg.diagram');
+  for (let i = 0; i < 14; i++) await mp.click('button[aria-label="Next step"]');
+  const hcOverflow = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  ok('mobile: the healthcare walkthrough has no horizontal page overflow and stops with its cause', hcOverflow <= 0 && (await mp.locator('.caption.is-error').count()) === 1, `overflow=${hcOverflow}`);
   await mob.close();
 
   ok('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

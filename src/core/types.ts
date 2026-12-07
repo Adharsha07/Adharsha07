@@ -10,7 +10,7 @@
 /** When a step or connection runs. */
 export type Phase = 'ahead' | 'request' | 'background' | 'ops';
 
-export type NodeKind = 'source' | 'process' | 'store' | 'service' | 'model' | 'client' | 'ops';
+export type NodeKind = 'source' | 'process' | 'store' | 'service' | 'model' | 'client' | 'ops' | 'decision';
 
 export type Trust = 'public' | 'internal' | 'restricted' | 'external';
 
@@ -27,8 +27,9 @@ export interface Zone {
 
 export interface NodeDef {
   id: string;
+  /** Component name. A newline splits it over two lines (give the node a taller `h`). */
   label: string;
-  /** Second line shown inside the node, e.g. the technology. */
+  /** Last line shown inside the node, e.g. the technology. */
   sub: string;
   kind: NodeKind;
   zone: string;
@@ -53,6 +54,8 @@ export interface EdgeDef {
   via?: [number, number][];
   /** Draw as a dotted "side channel", e.g. telemetry. */
   quiet?: boolean;
+  /** A short word drawn on the line in every view, e.g. "Yes" or "No" on the branches of a decision. */
+  tag?: string;
   /** Override the trust-boundary note, e.g. "TLS + bearer token". */
   boundaryNote?: string;
 }

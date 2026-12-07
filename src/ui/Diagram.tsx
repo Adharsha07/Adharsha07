@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { Architecture, EdgeDef, NodeDef, Phase, Step } from '../core/types';
 import { PHASE_META } from '../core/types';
-import { boundaryOf, edgePoints, findEdge, labelPoint, nodeSize, pathOf, stepFocus } from '../core/graph';
+import { boundaryOf, DECISION_CUT, edgePoints, findEdge, labelPoint, nodeSize, pathOf, stepFocus } from '../core/graph';
 
 interface Props {
   arch: Architecture;
@@ -35,6 +35,10 @@ function NodeShape({ n }: { n: NodeDef }) {
     case 'model': {
       const c = 14;
       return <polygon className="shape" points={`${x + c},${y} ${-x - c},${y} ${-x},${y + c} ${-x},${-y - c} ${-x - c},${-y} ${x + c},${-y} ${x},${-y - c} ${x},${y + c}`} />;
+    }
+    case 'decision': {
+      const c = DECISION_CUT;
+      return <polygon className="shape" points={`${x + c},${y} ${-x - c},${y} ${-x},0 ${-x - c},${-y} ${x + c},${-y} ${x},0`} />;
     }
     case 'client':
       return <rect className="shape" x={x} y={y} width={w} height={h} rx={h / 2} />;
@@ -127,9 +131,6 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
         {arch.zones.map((z) => (
           <g key={z.id} className={`zone trust-${z.trust}`} aria-hidden="true">
             <rect x={z.x} y={z.y} width={z.w} height={z.h} rx={20} />
-            <text x={z.x + 14} y={z.y + 18} className="zone-label">
-              {z.label.toUpperCase()}{z.trust === 'internal' ? '' : ` · ${TRUST_SUFFIX[z.trust]}`}
-            </text>
           </g>
         ))}
 
@@ -150,6 +151,24 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
             </g>
           );
         })}
+
+        {/* zone names sit above the connections, with a halo, so a line that enters a narrow zone never runs through its name */}
+        {arch.zones.map((z) => (
+          <text key={`${z.id}-label`} x={z.x + 14} y={z.y + 18} className={`zone-label trust-${z.trust}`} aria-hidden="true">
+            {z.label.toUpperCase()}{z.trust === 'internal' ? '' : ` · ${TRUST_SUFFIX[z.trust]}`}
+          </text>
+        ))}
+
+        {/* branch words such as Yes / No; the active connection shows its own label instead */}
+        {geo
+          .filter(({ e }) => e.tag && activeEdge?.id !== e.id)
+          .map(({ e, pts }) => {
+            const [lx, ly] = labelPoint(pts);
+            const faded = dim([e.phase]) || (!!step && !trail.edges.has(e.id));
+            return (
+              <text key={`${e.id}-tag`} x={lx} y={ly - 9} textAnchor="middle" className={`edge-tag ${faded ? 'faded' : ''}`} aria-hidden="true">{e.tag}</text>
+            );
+          })}
 
         {/* active connection drawn on top, in the direction of travel */}
         {activeEdge &&
@@ -199,7 +218,7 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
               role="button"
               tabIndex={0}
               aria-pressed={selected === n.id}
-              aria-label={`${n.label}, ${n.sub}. Runs: ${n.phases.map((p) => PHASE_META[p].label).join(', ')}.${meets ? ' Several flows meet here.' : ''}${isFocus ? ' Active in this step.' : ''}${isErr ? ' The run stops here with an error.' : ''}`}
+              aria-label={`${n.label.replace(/\n/g, ' ')}, ${n.sub}. Runs: ${n.phases.map((p) => PHASE_META[p].label).join(', ')}.${meets ? ' Several flows meet here.' : ''}${isFocus ? ' Active in this step.' : ''}${isErr ? ' The run stops here with an error.' : ''}`}
               onClick={() => onSelect(n.id)}
               onKeyDown={(ev) => {
                 if (ev.key === 'Enter' || ev.key === ' ') {
@@ -210,8 +229,17 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
             >
               {meets && <rect className="meet-ring" x={-nodeSize(n).w / 2 - 6} y={-nodeSize(n).h / 2 - 6} width={nodeSize(n).w + 12} height={nodeSize(n).h + 12} rx={n.kind === 'client' ? 40 : 18} />}
               <NodeShape n={n} />
-              <text className="node-label" y={n.kind === 'store' ? 3 : -4} textAnchor="middle">{n.label}</text>
-              <text className="node-sub" y={n.kind === 'store' ? 21 : 14} textAnchor="middle">{n.sub}</text>
+              {(() => {
+                const lines = n.label.split('\n');
+                const lift = n.kind === 'store' ? 7 : 0; // the cylinder's top arc takes some room
+                const y0 = (lines.length > 1 ? -14 : -4) + lift;
+                return (
+                  <>
+                    {lines.map((l, i) => <text key={i} className="node-label" y={y0 + i * 17} textAnchor="middle">{l}</text>)}
+                    <text className="node-sub" y={y0 + (lines.length - 1) * 17 + 18} textAnchor="middle">{n.sub}</text>
+                  </>
+                );
+              })()}
               <g className="phase-dots" transform={`translate(${nodeSize(n).w / 2 - 10} ${-nodeSize(n).h / 2 + 2})`}>
                 {n.phases.map((p, i) => (
                   <circle key={p} cx={-i * 11} cy={0} r={4} fill={colorVar(p)} />

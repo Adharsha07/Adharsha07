@@ -10,8 +10,10 @@ import { tokenize } from './text';
 export const CONCEPTS = ['credential', 'renewal', 'expiry', 'throttling', 'retry', 'events', 'billing', 'access'] as const;
 export type Concept = (typeof CONCEPTS)[number];
 
-type Sparse = Partial<Record<Concept, number>>;
-const L: Record<string, Sparse> = {};
+type Sparse = Partial<Record<string, number>>;
+/** word -> concept weights. */
+export type Lexicon = Record<string, Sparse>;
+const L: Lexicon = {};
 const add = (c: Concept, entries: Record<string, number>) => {
   for (const [w, wt] of Object.entries(entries)) L[w] = { ...(L[w] ?? {}), [c]: wt };
 };
@@ -34,18 +36,23 @@ export interface Embedding {
   norm: number;
 }
 
-export function embed(text: string): Embedding {
-  const raw = new Array(CONCEPTS.length).fill(0);
-  const matched: Embedding['matched'] = [];
-  for (const w of tokenize(text)) {
-    const entry = L[w];
-    if (!entry) continue;
-    matched.push({ word: w, weights: entry });
-    CONCEPTS.forEach((c, i) => (raw[i] += entry[c] ?? 0));
-  }
-  const norm = Math.sqrt(raw.reduce((s, v) => s + v * v, 0));
-  return { vector: norm === 0 ? raw : raw.map((v) => v / norm), matched, norm };
+/** An embedder is a concept list plus a lexicon. The default one below uses the API-documentation lexicon. */
+export function createEmbedder(concepts: readonly string[], lexicon: Lexicon) {
+  return function embedWith(text: string): Embedding {
+    const raw = new Array(concepts.length).fill(0);
+    const matched: Embedding['matched'] = [];
+    for (const w of tokenize(text)) {
+      const entry = lexicon[w];
+      if (!entry) continue;
+      matched.push({ word: w, weights: entry });
+      concepts.forEach((c, i) => (raw[i] += entry[c] ?? 0));
+    }
+    const norm = Math.sqrt(raw.reduce((s, v) => s + v * v, 0));
+    return { vector: norm === 0 ? raw : raw.map((v) => v / norm), matched, norm };
+  };
 }
+
+export const embed = createEmbedder(CONCEPTS, L);
 
 export function dot(a: number[], b: number[]): number {
   return a.reduce((s, v, i) => s + v * b[i], 0);
@@ -66,8 +73,8 @@ export interface VectorRecord {
   vector: number[];
 }
 
-export function buildVectorIndex(chunks: Chunk[]): VectorRecord[] {
-  return chunks.map((c) => ({ id: c.id, vector: embed(c.text).vector }));
+export function buildVectorIndex(chunks: Chunk[], embedFn: (text: string) => Embedding = embed): VectorRecord[] {
+  return chunks.map((c) => ({ id: c.id, vector: embedFn(c.text).vector }));
 }
 
 export interface VectorHit {
@@ -76,8 +83,8 @@ export interface VectorHit {
 }
 
 /** Exact (brute-force) nearest neighbours; production systems often use approximate indexes such as HNSW. */
-export function searchVectors(index: VectorRecord[], query: string, k = 5): VectorHit[] {
-  const q = embed(query).vector;
+export function searchVectors(index: VectorRecord[], query: string, k = 5, embedFn: (text: string) => Embedding = embed): VectorHit[] {
+  const q = embedFn(query).vector;
   return index
     .map((r) => ({ id: r.id, score: cosine(q, r.vector) }))
     .filter((h) => h.score > 0)

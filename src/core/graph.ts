@@ -4,6 +4,9 @@ import { TRUST_META } from './types';
 export const NODE_W = 176;
 export const NODE_H = 66;
 
+/** Horizontal inset of the slanted sides of a decision hexagon. */
+export const DECISION_CUT = 22;
+
 export const nodeSize = (n: NodeDef) => ({ w: n.w ?? NODE_W, h: n.h ?? NODE_H });
 
 export type Pt = [number, number];
@@ -16,7 +19,12 @@ function borderPoint(n: NodeDef, to: Pt): Pt {
   if (dx === 0 && dy === 0) return [n.x, n.y];
   const sx = dx === 0 ? Infinity : w / 2 / Math.abs(dx);
   const sy = dy === 0 ? Infinity : h / 2 / Math.abs(dy);
-  const s = Math.min(sx, sy);
+  let s = Math.min(sx, sy);
+  if (n.kind === 'decision') {
+    // hexagon: the corners are cut by DECISION_CUT, so stop where the ray meets the slanted side
+    const slant = (w * h) / 4 / ((Math.abs(dx) * h) / 2 + Math.abs(dy) * DECISION_CUT);
+    s = Math.min(s, slant);
+  }
   return [n.x + dx * s, n.y + dy * s];
 }
 

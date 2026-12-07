@@ -43,6 +43,7 @@ Everything runs in the browser. There is no backend, no API key and no network c
 | **RAG with citations** | Chunking and overlap, embeddings, vector search with cosine similarity, inverted index and BM25, hybrid rank fusion (RRF), an evidence gate, context assembly and citation verification. Five runs: build the index, ask a question, no evidence (ambiguous), expired token (failure), investigate a stale answer (operator). |
 | **Prediction service** | Raw record to features, a time-based train/validation/test split, training, metrics (AUC, precision, recall, log loss), a promotion gate and model registry, serving with an uncertainty band, and where the threshold changes the decision. Five runs including an uncertain prediction, an invalid request and an operator tracing falling alerts to a renamed upstream field. |
 | **Agent workflow (from this README)** | A smaller map derived from the HealthIntel AI line in the table above (policy retrieval, a seven-day outlook, human approval, an audit history). That line is all this repository says about the project, so the internals shown here are assumptions and are labelled as such. Four runs: recommend and approve, a failing citation check, preparing the data, and an auditor reviewing a decision. |
+| **Healthcare AI assistant (from a flowchart)** | A role-aware hospital assistant drawn from a supplied flowchart: four kinds of staff, FastAPI or Django, authentication, RBAC and PHI guardrails, a LangGraph orchestrator that identifies the intent, five capabilities (clinical policy answers over ChromaDB, agentic workflow automation, conversational analytics over a warehouse, clinical document intelligence, patient volume forecasting), a managed language model, output validation and a human-review decision. It teaches identifier redaction with a vault, access checks at two points, intent routing that asks instead of guessing, retrieval with a similarity floor, claim and number checks, governed SQL with small-group suppression, field extraction with positions, a transparent seven-day forecast with a backtest, review rules and a hash-chained audit trail. Ten runs: one success per capability, a refusal at the door, an unclear question, an answer blocked by validation, preparing the system, and an operator reviewing the audit trail. The flowchart is the source for the components and connections; the audit trail, the trust zones and everything inside each component are assumptions and are labelled as such. |
 
 <details>
 <summary><b>Run it locally</b></summary>
@@ -69,8 +70,8 @@ The site is served under the repository sub-path (`/Adharsha07/`), exactly as on
 ```
 src/
   core/          architecture schema (types.ts), graph helpers and validation, playback state machine
-  data/          synthetic data only: docs corpus, delivery orders, policies
-  sim/           simulation logic: tokenizer, chunker, BM25, embeddings, fusion, logistic regression, metrics
+  data/          synthetic data only: docs corpus, delivery orders, policies, a fictional hospital
+  sim/           simulation logic: tokenizer, chunker, BM25, embeddings, fusion, logistic regression, metrics, identifier redaction, intent routing, governed queries, forecasting
   architectures/ one definition per architecture: components, connections, lessons, scenarios
   ui/            diagram, controls, inspector and interactive widgets (no architecture-specific logic except widgets)
 ```
@@ -106,15 +107,16 @@ Rules of thumb: `core/`, `data/` and `sim/` never import from `ui/`; lesson text
    - A step with `error` ends the run: set `severity: 'notice'` for an ambiguous outcome (an abstention, a hand-off to a person). Each architecture needs a success run and at least one failure or ambiguous run.
    - `phases` on a component say when it runs (`ahead`, `request`, `background`, `ops`). A component with two or more phases is drawn as a place where flows meet.
    - Components in zones of different `trust` levels automatically get a trust-boundary shield on the connection between them.
+   - Shapes and labels: `kind` picks the shape (`store`, `model`, `client`, `source`, `decision`; anything else is a rounded box). A `label` may contain `\n` for a second line, and a component can set `w` and `h`. An edge can set `via` waypoints, `quiet` for a dotted side channel and `tag` for a word such as Yes or No drawn on the line.
 3. **Register it** with one line in `REGISTRY` in `src/architectures/index.ts` (definitions load lazily, so an extra architecture costs nothing on first load):
 
    ```ts
    { id: 'my-arch', short: 'My architecture', blurb: 'One line for the tab tooltip', load: () => import('./my-arch').then((m) => m.default()) },
    ```
 
-   `src/architectures/helpers.ts` has small builders (`zone`, `payload`, `json`, `table`) that keep definitions short.
-4. **Optional widgets.** Reference interactive widgets by id in `lesson.widgets`. Reuse existing ones (`rag.*`, `ml.*`) or add a React component in `src/ui/widgets/` and register it with `registerWidgets({ 'my.widget': Component })`.
-5. **Check it.** `npm test` runs `validateArchitecture` on every registered architecture and reports duplicate or unknown ids, steps that point nowhere, an error step that is not last, a missing failed or ambiguous run and incomplete lessons. The same test file checks that every component lies inside the diagram and that no two overlap, and that failing runs end on their error step.
+   `src/architectures/helpers.ts` has small builders (`zone`, `payload`, `json`, `table`) that keep definitions short; `table` can wrap to a given character width so a payload stays readable in the side panel.
+4. **Optional widgets.** Reference interactive widgets by id in `lesson.widgets`. Reuse existing ones (`rag.*`, `ml.*`, `health.*`) or add a React component in `src/ui/widgets/` and register it with `registerWidgets({ 'my.widget': Component })`.
+5. **Check it.** `npm test` runs `validateArchitecture` on every registered architecture and reports duplicate or unknown ids, steps that point nowhere, an error step that is not last, a missing failed or ambiguous run and incomplete lessons. The same test file checks that every component lies inside the diagram and inside its trust zone, that no two components overlap, that zones do not overlap each other, and that failing runs end on their error step.
 
 </details>
 
@@ -147,10 +149,11 @@ The script plays every scenario of every architecture to the end, checks that fa
 <details>
 <summary><b>What is real and what is simulated</b></summary>
 
-- **Computed live from the demo data:** chunk boundaries, tokenisation, BM25 scores, cosine similarity, rank fusion, the evidence gate, context assembly, citation support checks, the trained prediction models, every metric and confusion matrix, PSI drift scores and threshold effects.
-- **Illustrative:** the embedding vectors (an 8-concept hand-built lexicon, not a trained model).
-- **Simulated:** language-model output, request ids, latencies, timestamps, log lines and deployment steps.
-- **Synthetic:** every document, order, policy and person.
+- **Computed live from the demo data:** chunk boundaries, tokenisation, BM25 scores, cosine similarity, rank fusion, the evidence gate, context assembly, citation support checks, the trained prediction models, every metric and confusion matrix, PSI drift scores and threshold effects. In the healthcare assistant also: identifier matches and placeholders, role checks, intent scores, policy similarity, claim and number checks, SQL lint results, small-group suppression, the seven-day forecast with its backtest, the review rules and the audit hash chain.
+- **Illustrative:** the embedding vectors (8-concept hand-built lexicons, not trained models).
+- **Simulated:** language-model output, the document extractor's output, the intent classifier (a transparent cue-word scorer), request ids, latencies, timestamps, log lines and deployment steps.
+- **Synthetic:** every document, order, policy, patient and person, including the fictional hospital.
+- **Not guidance:** the access table, thresholds and policies in the healthcare example are teaching examples. They are not clinical, legal or compliance guidance, the assistant is not a medical device, and its identifier scan is not a certified de-identification tool.
 
 Payloads are tagged (simulated, illustrative, computed or synthetic) wherever it matters. Open **About & assumptions** in the app for the full list per architecture. The reference site AI Atlas (aiatlas.codefirsttech.ai) inspired the captioned, step-by-step diagram idea; the visual design and all content here are original.
 

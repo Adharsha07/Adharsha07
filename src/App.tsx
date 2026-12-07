@@ -145,7 +145,7 @@ function Explorer({ arch, scenarioId, onScenario }: { arch: Architecture; scenar
   const node = selected ? arch.nodes.find((n) => n.id === selected) ?? null : null;
 
   return (
-    <main className="workspace">
+    <main className="workspace" data-arch={arch.id}>
       <section className="stage" aria-label="Architecture map">
         <div className="scenario-bar">
           <div className="scn-head">
