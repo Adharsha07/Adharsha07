@@ -1,6 +1,0 @@
-model,hours,MAE_post_holiday_week
-weekly_naive,116,137.57758620689654
-rf_demand,116,62.73023005109372
-rf_demand_lagcal,116,65.61589572204277
-rf_weather,116,66.34952427578973
-rf_weather_lagcal,116,66.7866406415995

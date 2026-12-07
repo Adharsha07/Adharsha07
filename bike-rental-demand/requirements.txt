@@ -1,9 +1,0 @@
-# Pinned to the versions this project was built and verified against.
-pandas==3.0.5
-numpy==2.5.3
-scikit-learn==1.9.1
-matplotlib==3.11.2
-# Only needed to regenerate results/RESULTS.md
-tabulate>=0.9
-# Only needed to run the test suite
-pytest>=8.0

@@ -21,6 +21,7 @@ I build hands-on AI engineering projects: search and retrieval, answers grounded
 | Project | What it shows |
 | --- | --- |
 | [BitForecast](https://github.com/Adharsha07/BitForecast-The-Future-of-Bitcoin) | Ten years of daily Bitcoin prices: ARIMA price forecasts and GARCH volatility models, evaluated on held-out data |
+| [Bike rental demand forecast](https://github.com/Adharsha07/bike-rental-demand-forecast) · [live demo](https://adharsha07.github.io/bike-rental-demand-forecast/) | Does weather improve a next-hour bike-share forecast? Hourly forecasts over 17,379 records from Capital Bikeshare, with a leakage audit that re-derives every feature from the raw file by timestamp, a day-block bootstrap for the weather effect, and an interactive replay of the held-out period. The answer is no on average, +0.64 rentals per hour, but weather helps in rain and hurts at commute peaks |
 | [E-commerce data management system](https://github.com/Adharsha07/E-COMMERCE-DATA-MANAGEMENT-SYSTEM) | MySQL schema for an online store, with behaviour-based recommendation scores, triggers, stored procedures and analytics queries |
 
 ## Tools I use
