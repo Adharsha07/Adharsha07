@@ -5,13 +5,18 @@ import { loadArchitecture, REGISTRY } from './architectures';
 import Diagram, { Legend } from './ui/Diagram';
 import Controls, { Caption } from './ui/Controls';
 import { NodePanel, StepPanel } from './ui/Inspector';
+import StagesView, { ViewSwitch, type StagePos } from './ui/StagesView';
 
 const KIND_ICON: Record<Scenario['kind'], string> = { success: '✓', failure: '✕', ambiguous: '◐', ops: '⌕', build: '⚙' };
 const KIND_LABEL: Record<Scenario['kind'], string> = { success: 'Success', failure: 'Failure', ambiguous: 'Ambiguous', ops: 'Operator', build: 'Ahead of time' };
 
+/** The route segment that opens an architecture's simplified stages view instead of a scenario. */
+const STAGES = 'stages';
+
+/** #/<architecture>/<scenario>, or #/<architecture>/stages/<stage>/<box> */
 function parseHash() {
-  const [a, s] = window.location.hash.replace(/^#\/?/, '').split('/');
-  return { arch: a || REGISTRY[0].id, scenario: s || '' };
+  const [a, s, x, y] = window.location.hash.replace(/^#\/?/, '').split('/');
+  return { arch: a || REGISTRY[0].id, scenario: s || '', pos: { stage: x || '', step: y || '' } };
 }
 
 export default function App() {
@@ -19,6 +24,7 @@ export default function App() {
   const [arch, setArch] = useState<Architecture | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scenarioId, setScenarioId] = useState(() => parseHash().scenario);
+  const [pos, setPos] = useState<StagePos>(() => parseHash().pos);
 
   useEffect(() => {
     let live = true;
@@ -37,22 +43,31 @@ export default function App() {
       const h = parseHash();
       setArchId(REGISTRY.some((r) => r.id === h.arch) ? h.arch : REGISTRY[0].id);
       setScenarioId(h.scenario);
+      setPos(h.pos);
     };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
+
+  const movePos = useCallback((p: StagePos) => {
+    setPos(p);
+    window.history.replaceState(null, '', `#/${archId}/${STAGES}/${p.stage}/${p.step}`);
+  }, [archId]);
 
   return (
     <div className="app">
       <Header archId={archId} arch={arch} onArch={(id) => { setScenarioId(''); window.location.hash = `/${id}`; }} />
       {error && <main className="loading" role="alert">Could not load this architecture: {error}</main>}
       {!arch && !error && <main className="loading" aria-busy="true">Loading architecture…</main>}
-      {arch && (
+      {arch && arch.pipeline && scenarioId === STAGES ? (
+        <StagesView key={`${arch.id}-stages`} arch={arch} pipeline={arch.pipeline} pos={pos} onPos={movePos} onMap={(scn) => { window.location.hash = `/${arch.id}${scn ? `/${scn}` : ''}`; }} />
+      ) : arch && (
         <Explorer
           key={arch.id}
           arch={arch}
           scenarioId={arch.scenarios.some((s) => s.id === scenarioId) ? scenarioId : arch.defaultScenario}
           onScenario={(id) => { setScenarioId(id); window.history.replaceState(null, '', `#/${arch.id}/${id}`); }}
+          onStages={arch.pipeline ? () => { window.location.hash = `/${arch.id}/${STAGES}`; } : undefined}
         />
       )}
       <footer className="foot">
@@ -95,7 +110,7 @@ function Header({ archId, arch, onArch }: { archId: string; arch: Architecture |
   );
 }
 
-function Explorer({ arch, scenarioId, onScenario }: { arch: Architecture; scenarioId: string; onScenario: (id: string) => void }) {
+function Explorer({ arch, scenarioId, onScenario, onStages }: { arch: Architecture; scenarioId: string; onScenario: (id: string) => void; onStages?: () => void }) {
   const scenario = arch.scenarios.find((s) => s.id === scenarioId)!;
   const reduced = useReducedMotion();
   const player = usePlayer(scenario);
@@ -151,6 +166,7 @@ function Explorer({ arch, scenarioId, onScenario }: { arch: Architecture; scenar
           <div className="scn-head">
             <h2>{arch.short}</h2>
             <span className="muted small">{arch.stack.slice(0, 5).join(' · ')}</span>
+            {arch.pipeline && onStages && <ViewSwitch view="map" label={arch.pipeline.label} onMap={() => undefined} onStages={onStages} />}
           </div>
           <div className="scn-chips" role="group" aria-label="Scenarios">
             {arch.scenarios.map((s) => (

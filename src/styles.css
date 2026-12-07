@@ -408,3 +408,95 @@ svg.chart text { font: 11px var(--sans); fill: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- view switch: system map | stages ---------- */
+.view-switch { margin-left: auto; display: inline-flex; align-self: center; border: 1.5px solid var(--ink); border-radius: 999px; overflow: hidden; background: var(--paper-2); }
+.view-switch button { border: 0; background: transparent; padding: 5px 14px; font-weight: 700; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; }
+.view-switch button + button { border-left: 1.5px solid var(--ink); }
+.view-switch button:hover:not(.on) { background: var(--paper-3); }
+.view-switch button.on { background: var(--ink); color: var(--paper); }
+.vs-hint { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; background: var(--ahead); color: #fff; border-radius: 999px; padding: 1px 6px; }
+
+/* ---------- stages view ---------- */
+.stg-rail { display: flex; flex-wrap: wrap; gap: 10px 30px; align-items: stretch; }
+.stg-group { position: relative; border: 1.5px dashed var(--c); border-radius: 12px; padding: 6px 10px 9px; background: rgba(255, 255, 255, 0.5); }
+.stg-group:not(:last-child)::after { content: '→'; position: absolute; right: -23px; top: 50%; transform: translateY(-50%); font-weight: 700; font-size: 18px; color: var(--ink); }
+.stg-group-label { display: flex; align-items: center; gap: 6px; margin: 0 2px 7px; font: 700 11px var(--sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.stg-group ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.stg-group li { position: relative; }
+.stg-group li:not(:last-child)::after { content: '→'; position: absolute; right: -17px; top: 50%; transform: translateY(-50%); color: var(--ink-2); font-weight: 700; }
+.stg-pill { display: inline-flex; align-items: center; gap: 7px; border: 1.5px solid var(--ink); background: var(--paper-2); border-radius: 10px; padding: 6px 11px 6px 7px; font-weight: 700; font-size: 13.5px; }
+.stg-pill .n { width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-size: 12px; flex: none; }
+.stg-pill:hover:not(.on) { background: #fff; }
+.stg-pill.on { background: var(--ink); color: var(--paper); box-shadow: 3px 3px 0 var(--c); }
+
+.stg-card { background: var(--paper-2); border: 1.5px solid var(--ink); border-top: 6px solid var(--c); border-radius: 14px; padding: 12px 18px 14px; }
+.stg-card h3 { font-size: 23px; margin: 6px 0 2px; }
+.stg-q { font-family: var(--serif); font-style: italic; font-size: 17px; color: var(--ink-2); margin-bottom: 6px; }
+.stg-io { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; background: var(--paper-3); border-radius: 8px; padding: 7px 10px; font-size: 14px; }
+.stg-why { border: 1.5px solid var(--line-strong); border-radius: 10px; background: #fff; padding: 8px 12px 4px; margin: 12px 0 4px; }
+.stg-why summary { font: 700 17px var(--serif); cursor: pointer; margin-bottom: 6px; }
+.stg-why p { font-size: 14.5px; }
+.fc-title { font: 700 12.5px var(--sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); margin: 16px 0 10px; }
+
+/* the mini flowchart: boxes down the left, side branches to the right */
+.fc { list-style: none; margin: 0; padding: 0; max-width: 820px; }
+.fc-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); align-items: center; }
+.fc-box {
+  --fill: #fff; --edge: var(--ink); --text: var(--ink); --soft: var(--ink-2);
+  grid-column: 1; grid-row: 1; position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-height: 66px; padding: 9px 30px 10px; border: 0; background: transparent; color: var(--text); text-align: center;
+}
+.fc-bg { position: absolute; inset: 0; z-index: -1; border: 1.5px solid var(--edge); border-radius: 8px; background: var(--fill); transition: filter 0.15s; }
+.fc-box:hover:not(.on) .fc-bg { filter: brightness(0.95); }
+.fc-kind { font: 700 10.5px var(--sans); text-transform: uppercase; letter-spacing: 0.07em; color: var(--soft); }
+.fc-label { font-weight: 700; font-size: 15px; line-height: 1.25; }
+.fc-does { font-size: 13px; color: var(--soft); line-height: 1.3; }
+.fc-box.kind-input, .fc-box.kind-output { --fill: var(--paper-3); }
+.fc-box.kind-input .fc-bg, .fc-box.kind-output .fc-bg { border-radius: 999px; }
+.fc-box.kind-model { --fill: #eee8fb; }
+.fc-box.kind-model .fc-bg { border-radius: 16px; border-width: 3px; border-style: double; }
+.fc-box.kind-store { --fill: #e2f2f0; padding-top: 28px; padding-bottom: 12px; }
+.fc-box.kind-store .fc-bg { border-radius: 50% / 13px; }
+.fc-box.kind-store .fc-bg::after { content: ''; position: absolute; left: -1.5px; right: -1.5px; top: -1.5px; height: 22px; border: 1.5px solid var(--edge); border-radius: 50%; }
+.fc-box.kind-decision { --fill: #fff2d4; padding-left: 40px; padding-right: 40px; }
+.fc-box.kind-decision .fc-bg { border: 0; border-radius: 0; background: var(--edge); clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 22px 100%, 0 50%); }
+.fc-box.kind-decision .fc-bg::after { content: ''; position: absolute; inset: 2px; background: var(--fill); clip-path: polygon(21px 0, calc(100% - 21px) 0, 100% 50%, calc(100% - 21px) 100%, 21px 100%, 0 50%); }
+.fc-box.on { --fill: var(--ink); --text: var(--paper); --soft: #c9d2e3; }
+.fc-box.on.kind-store .fc-bg::after { border-color: #5d6a82; }
+.fc-box.on.kind-decision .fc-bg { background: var(--sel); }
+
+.fc-down { grid-column: 1; grid-row: 2; justify-self: center; position: relative; width: 2px; height: 30px; background: var(--ink); }
+.fc-down::after { content: ''; position: absolute; left: 50%; bottom: -1px; transform: translateX(-50%); border: 6px solid transparent; border-top: 8px solid var(--ink); border-bottom: 0; }
+.fc-down b { position: absolute; left: 9px; top: 3px; font-size: 12px; color: var(--ok); }
+.fc-branch { grid-column: 2; grid-row: 1; display: flex; align-items: center; min-width: 0; }
+.fc-arrow { position: relative; flex: 0 0 58px; height: 2px; background: #9a5a00; }
+.fc-arrow::after { content: ''; position: absolute; right: -1px; top: 50%; transform: translateY(-50%); border: 6px solid transparent; border-left: 8px solid #9a5a00; border-right: 0; }
+.fc-arrow b { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); font-size: 12px; color: #8a5200; }
+.fc-side { flex: 1; min-width: 0; border: 1.5px dashed #c29a55; border-radius: 9px; background: #fffaf0; padding: 6px 10px; font-size: 13px; line-height: 1.35; color: var(--ink); }
+
+.stg-foot { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 10px; border-top: 1px dashed var(--line-strong); }
+.stg-foot p { margin: 0; }
+.stg-nav { display: flex; gap: 8px; justify-content: space-between; }
+.stg-detail .stg-nav { margin-top: 18px; }
+.tabs-title { padding: 10px 14px; font-weight: 700; font-size: 14px; }
+.fc-chip { border-radius: 999px; padding: 1px 9px; font: 700 11px var(--sans); text-transform: uppercase; letter-spacing: 0.06em; border: 1.5px solid var(--ink); background: #fff; color: var(--ink); }
+.fc-chip.kind-input, .fc-chip.kind-output { background: var(--paper-3); }
+.fc-chip.kind-decision { background: #fff2d4; }
+.fc-chip.kind-store { background: #e2f2f0; }
+.fc-chip.kind-model { background: #eee8fb; }
+.stg-watch { border-left: 3px solid var(--ops); padding-left: 10px; }
+
+@media (max-width: 999px) {
+  .view-switch { margin-left: 0; }
+  .stages-view .scn-blurb { display: block; overflow: visible; }
+}
+@media (max-width: 620px) {
+  .fc-row { grid-template-columns: minmax(0, 1fr); }
+  .fc-branch { grid-column: 1; grid-row: 2; margin: 8px 0 0 18px; }
+  .fc-arrow { flex-basis: 34px; }
+  .fc-down { grid-row: 3; }
+  .stg-rail { gap: 10px; }
+  .stg-group:not(:last-child)::after { display: none; }
+  .stg-card { padding: 10px 12px 12px; }
+}

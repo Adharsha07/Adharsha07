@@ -150,6 +150,57 @@ export interface Lesson {
   subflow?: SubFlow;
 }
 
+/** A box in a stage's mini flowchart. */
+export type StageStepKind = 'input' | 'step' | 'decision' | 'store' | 'model' | 'output';
+
+export interface StageStep {
+  id: string;
+  kind: StageStepKind;
+  /** Box title: an action ("Remove page furniture") or, for a decision, a yes/no question. */
+  label: string;
+  /** One line shown inside the box. */
+  does: string;
+  /** For a decision: the answer that leaves the main line, and where it goes. The other answer continues down. */
+  branch?: { answer: 'Yes' | 'No'; to: string };
+  /** What happens, in order. */
+  what: string[];
+  why: string;
+  examples?: Payload[];
+  /** What can go wrong here, and what a sensible design does about it. */
+  watch?: string;
+}
+
+export interface Stage {
+  id: string;
+  /** One or two words for the stage rail. */
+  short: string;
+  title: string;
+  /** The question the stage answers, in plain words. */
+  question: string;
+  summary: string;
+  phase: Phase;
+  input: string;
+  output: string;
+  /** Components on the system map where this stage happens. */
+  nodes: string[];
+  /** A walkthrough on the system map that shows this stage. */
+  scenario?: string;
+  /** An optional "why" box shown above the flowchart. */
+  explainer?: { title: string; text: string[]; examples?: Payload[] };
+  steps: StageStep[];
+}
+
+/** A simplified, stage-by-stage view of one main flow through the architecture. */
+export interface Pipeline {
+  /** Name of the view in the view switch, e.g. "Six stages". */
+  label: string;
+  title: string;
+  intro: string;
+  /** What the stages follow, e.g. one document and one question. */
+  example: string;
+  stages: Stage[];
+}
+
 export interface Architecture<D = unknown> {
   id: string;
   title: string;
@@ -172,6 +223,8 @@ export interface Architecture<D = unknown> {
   data: D;
   /** Id of the scenario shown first. */
   defaultScenario: string;
+  /** Optional simplified view: the main flow broken into stages, each with its own flowchart. */
+  pipeline?: Pipeline;
 }
 
 export const PHASE_META: Record<Phase, { label: string; short: string; blurb: string }> = {

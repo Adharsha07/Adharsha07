@@ -20,6 +20,26 @@ describe.each(REGISTRY)('architecture $id', (entry) => {
     expect(a.scenarios.some((s) => s.kind === 'ops')).toBe(true);
     expect(a.scenarios.some((s) => s.kind === 'build')).toBe(true);
   });
+  it('a stages view, if present, is well formed and points at real components and walkthroughs', async () => {
+    const a = await entry.load();
+    if (!a.pipeline) return;
+    const nodes = new Set(a.nodes.map((n) => n.id));
+    const scenarios = new Set(a.scenarios.map((s) => s.id));
+    expect(new Set(a.pipeline.stages.map((s) => s.id)).size).toBe(a.pipeline.stages.length);
+    a.pipeline.stages.forEach((st) => {
+      st.nodes.forEach((id) => expect(nodes.has(id), `${st.id}: unknown component ${id}`).toBe(true));
+      if (st.scenario) expect(scenarios.has(st.scenario), `${st.id}: unknown walkthrough ${st.scenario}`).toBe(true);
+      expect(new Set(st.steps.map((x) => x.id)).size, `${st.id}: duplicate box ids`).toBe(st.steps.length);
+      expect(st.steps[0].kind, `${st.id} starts with an input`).toBe('input');
+      expect(st.steps.length).toBeGreaterThanOrEqual(5);
+      st.steps.forEach((x) => {
+        expect(x.kind === 'decision' ? Boolean(x.branch) : true, `${st.id}/${x.id}: a decision needs a side branch`).toBe(true);
+        expect(x.what.length, `${st.id}/${x.id}: what happens`).toBeGreaterThan(0);
+        expect(x.why.length, `${st.id}/${x.id}: why`).toBeGreaterThan(20);
+        (x.examples ?? []).forEach((p) => expect(p.body.length, `${st.id}/${x.id}: empty example ${p.title}`).toBeGreaterThan(0));
+      });
+    });
+  });
   it('names only interactive widgets that are registered', async () => {
     await import('../ui/widgets');
     const { WIDGETS } = await import('../ui/widgets/registry');

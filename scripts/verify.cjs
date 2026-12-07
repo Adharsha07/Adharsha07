@@ -167,6 +167,33 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
   const rev = await page.locator('.widget .decision').innerText();
   ok('[healthcare] review rules: nothing applies by default, and a proposed action sends it to a person', /No review needed/.test(noRev) && /person must review/i.test(rev), `${noRev.split('\n')[0]} → ${rev.split('\n')[0]}`);
 
+  // healthcare: the six stages view
+  await page.goto(`${BASE}#/healthcare`);
+  await page.waitForSelector('main[data-arch="healthcare"] svg.diagram g.node');
+  await page.locator('.view-switch button', { hasText: 'Six stages' }).click();
+  await page.waitForSelector('main[data-view="stages"]');
+  const pills = await page.$$eval('.stg-pill', (b) => b.map((x) => x.textContent.trim()));
+  ok('[healthcare] the stages view lists six stages', pills.length === 6, pills.join(' | '));
+  const charts = [];
+  for (let i = 0; i < pills.length; i++) {
+    await page.locator('.stg-pill').nth(i).click();
+    await page.waitForFunction((n) => document.querySelector('.stg-card .kicker')?.textContent.includes(`Stage ${n} of`), i + 1);
+    charts.push([await page.locator('.fc .fc-box').count(), await page.locator('.fc .fc-box.kind-decision').count(), await page.locator('.fc .fc-branch').count()]);
+  }
+  ok('[healthcare] every stage has its own flowchart, and every decision shows its side branch', charts.every(([n, d, b]) => n >= 5 && d >= 1 && d === b), charts.map((c) => c.join('/')).join(' '));
+  await page.locator('.stg-pill').nth(1).click();
+  await page.locator('.fc-box', { hasText: 'Write out abbreviations' }).click();
+  const det = await page.locator('.stg-detail').innerText();
+  ok('[healthcare] a box opens what happens, why and a computed example', /what happens/i.test(det) && /why/i.test(det) && /meds → medicines \(1\)/.test(det) && /gained: hour, medicine/.test(det), det.split('\n').slice(0, 2).join(' | '));
+  await page.goto(`${BASE}#/healthcare/stages/retrieve/search`);
+  await page.waitForFunction(() => document.querySelector('.stg-detail h2')?.textContent === 'Search the vector database');
+  await page.keyboard.press('ArrowRight');
+  const nextBox = await page.locator('.stg-detail h2').innerText();
+  ok('[healthcare] a stage link opens its box, and the arrow key moves to the next box', /Close enough/.test(nextBox) && /#\/healthcare\/stages\/retrieve\/floor$/.test(page.url()), `${nextBox} · ${page.url().split('#')[1]}`);
+  await page.locator('.view-switch button', { hasText: 'System map' }).click();
+  await page.waitForSelector('main[data-arch="healthcare"] svg.diagram g.node');
+  ok('[healthcare] the view switch returns to the system map', (await page.locator('main[data-view="stages"]').count()) === 0);
+
   // reduced motion
   const rm = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   const rp = await rm.newPage();
@@ -197,6 +224,11 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
   for (let i = 0; i < 14; i++) await mp.click('button[aria-label="Next step"]');
   const hcOverflow = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   ok('mobile: the healthcare walkthrough has no horizontal page overflow and stops with its cause', hcOverflow <= 0 && (await mp.locator('.caption.is-error').count()) === 1, `overflow=${hcOverflow}`);
+  await mp.goto(`${BASE}#/healthcare/stages/clean/phi`);
+  await mp.waitForSelector('main[data-view="stages"]');
+  const stOverflow = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const stacked = await mp.$eval('.fc-row.has-branch', (r) => r.querySelector('.fc-branch').getBoundingClientRect().top >= r.querySelector('.fc-box').getBoundingClientRect().bottom - 1);
+  ok('mobile: the stages view has no horizontal page overflow and a branch sits under its decision', stOverflow <= 0 && stacked, `overflow=${stOverflow} stacked=${stacked}`);
   await mob.close();
 
   ok('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

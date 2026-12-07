@@ -7,6 +7,7 @@ import {
 } from '../sim/health';
 import { f, json, payload, table, zone } from './helpers';
 import { healthLessons } from './healthcareLessons';
+import { healthcarePipeline } from './healthcareStages';
 
 /** The inspector shows about 44 monospaced characters without scrolling, so payload tables wrap to that width. */
 const grid = (head: string[], rows: (string | number)[][]) => table(head, rows, { width: 44 });
@@ -533,6 +534,7 @@ export default function buildHealthcare(): Architecture {
     scenarios: [policy, analytics, forecast, documents, workflow, denied, unclear, blocked, prepare, auditOps],
     data: {},
     defaultScenario: 'policy',
+    pipeline: healthcarePipeline(),
   };
 }
 
