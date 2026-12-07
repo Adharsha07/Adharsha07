@@ -192,12 +192,15 @@ export interface Stage {
 
 /** A simplified, stage-by-stage view of one main flow through the architecture. */
 export interface Pipeline {
-  /** Name of the view in the view switch, e.g. "Six stages". */
+  id: string;
+  /** Short name in the path picker, e.g. "Policy answers (RAG)". */
   label: string;
   title: string;
   intro: string;
   /** What the stages follow, e.g. one document and one question. */
   example: string;
+  /** A short note per phase for the stage rail, e.g. "once per policy version". */
+  phaseNotes?: Partial<Record<Phase, string>>;
   stages: Stage[];
 }
 
@@ -223,8 +226,8 @@ export interface Architecture<D = unknown> {
   data: D;
   /** Id of the scenario shown first. */
   defaultScenario: string;
-  /** Optional simplified view: the main flow broken into stages, each with its own flowchart. */
-  pipeline?: Pipeline;
+  /** Optional simplified view: each main path broken into stages, each stage with its own flowchart. */
+  pipelines?: Pipeline[];
 }
 
 export const PHASE_META: Record<Phase, { label: string; short: string; blurb: string }> = {

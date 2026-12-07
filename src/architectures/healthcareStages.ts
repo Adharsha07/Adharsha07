@@ -1,4 +1,4 @@
-import type { Payload, Pipeline, Stage } from '../core/types';
+import type { Pipeline, Stage } from '../core/types';
 import { POLICIES } from '../data/healthData';
 import { buildBm25, searchBm25 } from '../sim/bm25';
 import { cosine } from '../sim/embed';
@@ -7,16 +7,9 @@ import {
 } from '../sim/health';
 import { ABBREVIATIONS, AS_OF, PREVIOUS_FINGERPRINT, QUALITY, RAW_POLICY_RECORD, RAW_POLICY_TEXT, preprocess, standardRecord } from '../sim/ingest';
 import { fingerprint, tokenize, words } from '../sim/text';
-import { f, json, payload, table } from './helpers';
-
-const grid = (head: string[], rows: (string | number)[][]) => table(head, rows, { width: 44 });
-const comp = (title: string, format: Payload['format'], body: string) => payload(title, format, body, 'computed');
-const sim = (title: string, format: Payload['format'], body: string) => payload(title, format, body, 'simulated');
-const syn = (title: string, format: Payload['format'], body: string) => payload(title, format, body, 'synthetic');
-const ill = (title: string, format: Payload['format'], body: string) => payload(title, format, body, 'illustrative');
-const v3 = (v: number[]) => v.map((x) => Number(x.toFixed(3)));
-/** JSON with arrays of numbers kept on one line, so vectors read as vectors. */
-const jsonv = (o: unknown) => json(o).replace(/\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]/g, (_, inner: string) => `[${inner.split(/,\s+/).join(', ')}]`);
+import { f, json } from './helpers';
+import { otherPaths } from './healthcarePaths';
+import { comp, grid, ill, jsonv, sim, syn, v3 } from './stageKit';
 
 /** Questions with a known policy, run against the collection before it goes live. */
 export const SEARCH_TESTS: [string, string][] = [
@@ -36,7 +29,7 @@ export const OFF_TOPIC = 'Where can I park my car?';
  * The healthcare assistant's knowledge path, broken into six stages for learners. Every table marked "computed" is
  * produced here from the synthetic policy, the cleaning functions, the illustrative embedder and the real checks.
  */
-export function healthcarePipeline(): Pipeline {
+function knowledgePath(): Pipeline {
   const idx = buildPolicyIndex();
   const pre = preprocess(RAW_POLICY_TEXT);
   const record = standardRecord(RAW_POLICY_RECORD);
@@ -333,7 +326,7 @@ export function healthcarePipeline(): Pipeline {
     question: 'When someone asks a question, how are the right passages found?',
     summary: 'This is the R in RAG (retrieval-augmented generation). The question goes through the same embedding model, so it becomes a vector in the same space as the passages. The vector database returns the closest passages; only those close enough are kept and passed on with their sources.',
     input: 'A question from a member of staff', output: 'Up to three passages, numbered, with their sources',
-    nodes: ['ui', 'api', 'sec', 'lg', 'route', 'knowledge', 'chroma'], scenario: 'policy',
+    nodes: ['nurses', 'ui', 'api', 'sec', 'lg', 'route', 'knowledge', 'chroma'], scenario: 'policy',
     steps: [
       { id: 'ask', kind: 'input', label: 'A nurse asks', does: `“${q}”`, what: ['A ward nurse types a question in the assistant.'], why: 'Everything from here runs while the person waits, so it must be fast.', examples: [syn('Question', 'text', q)] },
       {
@@ -444,10 +437,17 @@ export function healthcarePipeline(): Pipeline {
   };
 
   return {
-    label: 'Six stages',
-    title: 'Six stages: from a policy file to a checked answer',
-    intro: 'The system map shows every component at once. This view follows one path through it, the policy question, in six simple stages. Stages 1 to 4 run ahead of time, whenever a policy is approved or changed. Stages 5 and 6 run every time someone asks. Select a stage, then select any box in its flowchart to see what happens there, why, and a worked example.',
-    example: 'It follows one synthetic policy (P-MED-11, medication reconciliation) from file to vector database, and one nurse’s question from the vector database to a checked answer. The other capabilities on the map (analytics, documents, forecasting) take other paths, shown in stage 1.',
+    id: 'knowledge', label: 'Policy answers (RAG)',
+    title: 'Policy answers: from a policy file to a checked answer',
+    intro: 'A nurse asks what a policy says. Stages 1 to 4 run ahead of time, whenever a policy is approved or changed: the documents are brought in, cleaned, turned into vectors and stored in a vector database. Stages 5 and 6 run every time someone asks: retrieval finds the passages, and the language model answers from them, with checks.',
+    phaseNotes: { ahead: 'once per policy version', request: 'for every question' },
+    example: 'It follows one synthetic policy (P-MED-11, medication reconciliation) from file to vector database, and one nurse’s question from the vector database to a checked answer. The other capabilities have their own paths: pick one above.',
     stages: [ingestion, preprocessing, embedding, storage, retrieval, answer],
   };
 }
+
+/** Every path through the assistant, policy answers first. */
+export const healthcarePipelines = (): Pipeline[] => [knowledgePath(), ...otherPaths()];
+
+/** @deprecated kept for tests that look at the policy path alone. */
+export const healthcarePipeline = knowledgePath;

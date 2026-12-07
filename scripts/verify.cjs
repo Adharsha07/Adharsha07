@@ -170,10 +170,12 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
   // healthcare: the six stages view
   await page.goto(`${BASE}#/healthcare`);
   await page.waitForSelector('main[data-arch="healthcare"] svg.diagram g.node');
-  await page.locator('.view-switch button', { hasText: 'Six stages' }).click();
+  await page.locator('.view-switch button', { hasText: 'Stages' }).click();
   await page.waitForSelector('main[data-view="stages"]');
   const pills = await page.$$eval('.stg-pill', (b) => b.map((x) => x.textContent.trim()));
-  ok('[healthcare] the stages view lists six stages', pills.length === 6, pills.join(' | '));
+  ok('[healthcare] the stages view opens on the policy path with six stages', pills.length === 6, pills.join(' | '));
+  const pathNames = await page.$$eval('.path-chips .scn', (b) => b.map((x) => x.textContent.trim()));
+  ok('[healthcare] five paths cover the five capabilities', pathNames.length === 5, pathNames.join(' | '));
   const charts = [];
   for (let i = 0; i < pills.length; i++) {
     await page.locator('.stg-pill').nth(i).click();
@@ -189,7 +191,26 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
   await page.waitForFunction(() => document.querySelector('.stg-detail h2')?.textContent === 'Search the vector database');
   await page.keyboard.press('ArrowRight');
   const nextBox = await page.locator('.stg-detail h2').innerText();
-  ok('[healthcare] a stage link opens its box, and the arrow key moves to the next box', /Close enough/.test(nextBox) && /#\/healthcare\/stages\/retrieve\/floor$/.test(page.url()), `${nextBox} · ${page.url().split('#')[1]}`);
+  ok('[healthcare] an older stage link still opens its box, and the arrow key moves to the next box', /Close enough/.test(nextBox) && /#\/healthcare\/stages\/knowledge\/retrieve\/floor$/.test(page.url()), `${nextBox} · ${page.url().split('#')[1]}`);
+  const perPath = [];
+  for (let k = 1; k < pathNames.length; k++) {
+    await page.locator('.path-chips .scn').nth(k).click();
+    const n = await page.locator('.stg-pill').count();
+    let okAll = n >= 5;
+    for (let i = 0; i < n; i++) {
+      await page.locator('.stg-pill').nth(i).click();
+      await page.waitForFunction((x) => document.querySelector('.stg-card .kicker')?.textContent.includes(`Stage ${x} of`), i + 1);
+      const boxes = await page.locator('.fc .fc-box').count();
+      const dec = await page.locator('.fc .fc-box.kind-decision').count();
+      const br = await page.locator('.fc .fc-branch').count();
+      if (boxes < 5 || dec !== br) okAll = false;
+    }
+    perPath.push(`${await page.$eval('main', (m) => m.dataset.path)}:${n}${okAll ? '' : '!'}`);
+  }
+  ok('[healthcare] every other path has its own stages and flowcharts, with every decision branch drawn', perPath.every((x) => !x.endsWith('!')), perPath.join(' '));
+  await page.goto(`${BASE}#/healthcare/stages/workflow/verify/check1`);
+  await page.waitForFunction(() => document.querySelector('.stg-detail h2')?.textContent === 'Every rule passes?');
+  ok('[healthcare] a path link opens the right box with its computed check', /FAIL/.test(await page.locator('.stg-detail').innerText()));
   await page.locator('.view-switch button', { hasText: 'System map' }).click();
   await page.waitForSelector('main[data-arch="healthcare"] svg.diagram g.node');
   ok('[healthcare] the view switch returns to the system map', (await page.locator('main[data-view="stages"]').count()) === 0);
@@ -224,7 +245,7 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
   for (let i = 0; i < 14; i++) await mp.click('button[aria-label="Next step"]');
   const hcOverflow = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   ok('mobile: the healthcare walkthrough has no horizontal page overflow and stops with its cause', hcOverflow <= 0 && (await mp.locator('.caption.is-error').count()) === 1, `overflow=${hcOverflow}`);
-  await mp.goto(`${BASE}#/healthcare/stages/clean/phi`);
+  await mp.goto(`${BASE}#/healthcare/stages/analytics/query/lint`);
   await mp.waitForSelector('main[data-view="stages"]');
   const stOverflow = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const stacked = await mp.$eval('.fc-row.has-branch', (r) => r.querySelector('.fc-branch').getBoundingClientRect().top >= r.querySelector('.fc-box').getBoundingClientRect().bottom - 1);

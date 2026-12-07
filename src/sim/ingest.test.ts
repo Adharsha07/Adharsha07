@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { POLICIES } from '../data/healthData';
 import { buildPolicyIndex, searchPolicies } from './health';
 import { RAW_POLICY_RECORD, RAW_POLICY_TEXT, cleanSteps, isoDate, preprocess, qualityChecks, splitSections, standardRecord } from './ingest';
-import { SEARCH_TESTS, healthcarePipeline } from '../architectures/healthcareStages';
+import { SEARCH_TESTS, healthcarePipeline, healthcarePipelines as healthcarePipelinesForTest } from '../architectures/healthcareStages';
 
 describe('policy pre-processing', () => {
   it('turns the extracted text into exactly the passages stored in the collection', () => {
@@ -62,5 +62,40 @@ describe('six stages', () => {
   it('the off-topic question is not answered', () => {
     const retrieve = healthcarePipeline().stages.find((s) => s.id === 'retrieve')!;
     expect(retrieve.steps.find((s) => s.id === 'floor')!.examples![1].body).toMatch(/kept: 0/);
+  });
+});
+
+describe('the other paths', () => {
+  const paths = Object.fromEntries(healthcarePipelinesForTest().map((p) => [p.id, p]));
+  const box = (path: string, stage: string, step: string) => paths[path].stages.find((s) => s.id === stage)!.steps.find((s) => s.id === step)!;
+  it('there are five paths, each starting at its preparation and ending with check and respond', () => {
+    expect(Object.keys(paths)).toEqual(['knowledge', 'workflow', 'analytics', 'documents', 'forecast']);
+    for (const id of ['workflow', 'analytics', 'documents', 'forecast']) {
+      expect(paths[id].stages[0].phase, id).toBe('ahead');
+      expect(paths[id].stages.at(-1)!.id, id).toBe('finish');
+      expect(paths[id].stages.some((s) => s.id === 'front'), id).toBe(true);
+    }
+  });
+  it('analytics: the honest draft passes, a wrong number is blocked, the bad query fails lint', () => {
+    expect(box('analytics', 'finish', 'validate').examples![0].body).not.toMatch(/FAIL/);
+    expect(box('analytics', 'finish', 'validate').examples![1].body).toMatch(/not in the table: 17\.4/);
+    expect(box('analytics', 'query', 'lint').examples![1].body).toMatch(/approved views only\s+FAIL/);
+  });
+  it('forecast: the method passes its release gate and beats the simple alternative', () => {
+    expect(box('forecast', 'train', 'gate').examples![0].body).toMatch(/→ deploy$/);
+  });
+  it('documents and workflow go through a person; analytics and forecast do not', () => {
+    for (const [id, human] of [['documents', true], ['workflow', true], ['analytics', false], ['forecast', false]] as const) {
+      expect(paths[id].stages.at(-1)!.steps.some((s) => s.id === 'human'), id).toBe(human);
+    }
+  });
+  it('workflow: the first draft breaks the follow-up rule and the retry passes', () => {
+    expect(box('workflow', 'verify', 'check1').examples![0].body).toMatch(/FAIL/);
+    expect(box('workflow', 'verify', 'check2').examples![0].body).not.toMatch(/FAIL/);
+  });
+  it('front door: the contrast roles are refused where they should be', () => {
+    expect(box('analytics', 'front', 'phi').examples![1].body).toMatch(/decision: refuse/);
+    expect(box('documents', 'front', 'phi').examples![1].body).toMatch(/decision: refuse/);
+    expect(box('workflow', 'front', 'allowed').examples![0].body).toMatch(/analyst\s+workflow\s+deny/);
   });
 });

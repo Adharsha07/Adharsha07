@@ -16,24 +16,33 @@ export function ViewSwitch({ view, label, onMap, onStages }: { view: 'map' | 'st
 }
 
 export interface StagePos {
+  path: string;
   stage: string;
   step: string;
 }
 
-/** Resolve a (possibly empty or stale) position from the URL to a real stage and step. */
-export function resolvePos(p: Pipeline, pos: StagePos): { stage: Stage; si: number; step: StageStep; ti: number } {
-  const si = Math.max(0, p.stages.findIndex((s) => s.id === pos.stage));
-  const stage = p.stages[si];
+/**
+ * Resolve a position from the URL (#/<arch>/stages/<path>/<stage>/<box>) to a real path, stage and box. Older links
+ * without a path (#/<arch>/stages/<stage>/<box>) open the first path.
+ */
+export function resolvePos(paths: Pipeline[], raw: StagePos): { pipeline: Pipeline; stage: Stage; si: number; step: StageStep; ti: number } {
+  const known = paths.find((p) => p.id === raw.path);
+  const pos = known ? raw : { path: paths[0].id, stage: raw.path, step: raw.stage };
+  const pipeline = known ?? paths[0];
+  const si = Math.max(0, pipeline.stages.findIndex((s) => s.id === pos.stage));
+  const stage = pipeline.stages[si];
   const ti = Math.max(0, stage.steps.findIndex((s) => s.id === pos.step));
-  return { stage, si, step: stage.steps[ti], ti };
+  return { pipeline, stage, si, step: stage.steps[ti], ti };
 }
 
-export default function StagesView({ arch, pipeline, pos, onPos, onMap }: { arch: Architecture; pipeline: Pipeline; pos: StagePos; onPos: (p: StagePos) => void; onMap: (scenario?: string) => void }) {
-  const { stage, si, step, ti } = resolvePos(pipeline, pos);
+export default function StagesView({ arch, paths, pos, onPos, onMap }: { arch: Architecture; paths: Pipeline[]; pos: StagePos; onPos: (p: StagePos) => void; onMap: (scenario?: string) => void }) {
+  const { pipeline, stage, si, step, ti } = resolvePos(paths, pos);
+  const P = pipeline.id;
   const panelRef = useRef<HTMLElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
-  const prev = ti > 0 ? { stage: stage.id, step: stage.steps[ti - 1].id } : si > 0 ? { stage: pipeline.stages[si - 1].id, step: pipeline.stages[si - 1].steps.at(-1)!.id } : null;
-  const next = ti < stage.steps.length - 1 ? { stage: stage.id, step: stage.steps[ti + 1].id } : si < pipeline.stages.length - 1 ? { stage: pipeline.stages[si + 1].id, step: pipeline.stages[si + 1].steps[0].id } : null;
+  const prev = ti > 0 ? { path: P, stage: stage.id, step: stage.steps[ti - 1].id } : si > 0 ? { path: P, stage: pipeline.stages[si - 1].id, step: pipeline.stages[si - 1].steps.at(-1)!.id } : null;
+  const next = ti < stage.steps.length - 1 ? { path: P, stage: stage.id, step: stage.steps[ti + 1].id } : si < pipeline.stages.length - 1 ? { path: P, stage: pipeline.stages[si + 1].id, step: pipeline.stages[si + 1].steps[0].id } : null;
+  const toStage = (i: number) => ({ path: P, stage: pipeline.stages[i].id, step: pipeline.stages[i].steps[0].id });
 
   const pick = (p: StagePos) => {
     onPos(p);
@@ -42,7 +51,7 @@ export default function StagesView({ arch, pipeline, pos, onPos, onMap }: { arch
 
   useEffect(() => {
     paneRef.current?.scrollTo({ top: 0 });
-  }, [stage.id, step.id]);
+  }, [pipeline.id, stage.id, step.id]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -65,25 +74,34 @@ export default function StagesView({ arch, pipeline, pos, onPos, onMap }: { arch
   const nodeLabel = (id: string) => arch.nodes.find((n) => n.id === id)?.label.replace(/\n/g, ' ') ?? id;
 
   return (
-    <main className="workspace stages-view" data-arch={arch.id} data-view="stages">
-      <section className="stage" aria-label={pipeline.title}>
+    <main className="workspace stages-view" data-arch={arch.id} data-view="stages" data-path={pipeline.id}>
+      <section className="stage" aria-label="Stages">
         <div className="scenario-bar">
           <div className="scn-head">
-            <h2>{pipeline.title}</h2>
-            <ViewSwitch view="stages" label={pipeline.label} onMap={() => onMap()} onStages={() => undefined} />
+            <h2>Each path, stage by stage</h2>
+            <ViewSwitch view="stages" label="Stages" onMap={() => onMap()} onStages={() => undefined} />
           </div>
-          <p className="scn-blurb">{pipeline.intro}</p>
+          <p className="scn-blurb">The system map shows every component at once. Here each capability is followed as its own path, broken into simple stages, each with a flowchart. Pick a path, then a stage, then any box.</p>
+          <div className="scn-chips path-chips" role="group" aria-label="Paths">
+            {paths.map((p) => (
+              <button key={p.id} className={`scn ${p.id === P ? 'on' : ''}`} aria-pressed={p.id === P} onClick={() => onPos({ path: p.id, stage: p.stages[0].id, step: p.stages[0].steps[0].id })}>
+                <span className="kl">{p.stages.length} stages</span>
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <p className="scn-blurb"><b>{pipeline.title}.</b> {pipeline.intro}</p>
           <p className="scn-blurb small">{pipeline.example}</p>
         </div>
 
         <nav className="stg-rail" aria-label="Stages">
           {groups.map((g, gi) => (
             <div key={gi} className={`stg-group phase-${g.phase}`}>
-              <div className="stg-group-label"><i className="dot" /> {PHASE_META[g.phase].label}{g.phase === 'ahead' ? ': once per policy version' : g.phase === 'request' ? ': for every question' : ''}</div>
+              <div className="stg-group-label"><i className="dot" /> {PHASE_META[g.phase].label}{pipeline.phaseNotes?.[g.phase] ? `: ${pipeline.phaseNotes[g.phase]}` : ''}</div>
               <ol>
                 {g.stages.map(([s, i]) => (
                   <li key={s.id}>
-                    <button className={`stg-pill ${i === si ? 'on' : ''}`} aria-current={i === si ? 'step' : undefined} onClick={() => onPos({ stage: s.id, step: s.steps[0].id })}>
+                    <button className={`stg-pill ${i === si ? 'on' : ''}`} aria-current={i === si ? 'step' : undefined} onClick={() => onPos(toStage(i))}>
                       <span className="n">{i + 1}</span>
                       <span className="t">{s.short}</span>
                     </button>
@@ -115,7 +133,7 @@ export default function StagesView({ arch, pipeline, pos, onPos, onMap }: { arch
               const cont = s.branch ? (s.branch.answer === 'No' ? 'Yes' : 'No') : '';
               return (
                 <li key={s.id} className={`fc-row ${s.branch ? 'has-branch' : ''}`}>
-                  <button className={`fc-box kind-${s.kind} ${s.id === step.id ? 'on' : ''}`} aria-pressed={s.id === step.id} onClick={() => pick({ stage: stage.id, step: s.id })}>
+                  <button className={`fc-box kind-${s.kind} ${s.id === step.id ? 'on' : ''}`} aria-pressed={s.id === step.id} onClick={() => pick({ path: P, stage: stage.id, step: s.id })}>
                     <span className="fc-bg" aria-hidden="true" />
                     <span className="fc-kind">{i + 1} · {KIND_LABEL[s.kind]}</span>
                     <span className="fc-label">{s.label}</span>
@@ -139,8 +157,8 @@ export default function StagesView({ arch, pipeline, pos, onPos, onMap }: { arch
               {stage.scenario && <> <button className="link" onClick={() => onMap(stage.scenario)}>Open the walkthrough on the map</button></>}
             </p>
             <div className="stg-nav">
-              <button className="btn small" disabled={si === 0} onClick={() => onPos({ stage: pipeline.stages[si - 1].id, step: pipeline.stages[si - 1].steps[0].id })}>← Stage {si}</button>
-              <button className="btn small primary" disabled={si === pipeline.stages.length - 1} onClick={() => onPos({ stage: pipeline.stages[si + 1].id, step: pipeline.stages[si + 1].steps[0].id })}>Stage {si + 2} →</button>
+              <button className="btn small" disabled={si === 0} onClick={() => onPos(toStage(si - 1))}>← Stage {si}</button>
+              <button className="btn small primary" disabled={si === pipeline.stages.length - 1} onClick={() => onPos(toStage(si + 1))}>Stage {si + 2} →</button>
             </div>
           </div>
         </article>

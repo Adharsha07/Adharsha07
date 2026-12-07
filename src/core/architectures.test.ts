@@ -22,11 +22,15 @@ describe.each(REGISTRY)('architecture $id', (entry) => {
   });
   it('a stages view, if present, is well formed and points at real components and walkthroughs', async () => {
     const a = await entry.load();
-    if (!a.pipeline) return;
+    if (!a.pipelines) return;
     const nodes = new Set(a.nodes.map((n) => n.id));
     const scenarios = new Set(a.scenarios.map((s) => s.id));
-    expect(new Set(a.pipeline.stages.map((s) => s.id)).size).toBe(a.pipeline.stages.length);
-    a.pipeline.stages.forEach((st) => {
+    expect(new Set(a.pipelines.map((p) => p.id)).size).toBe(a.pipelines.length);
+    a.pipelines.forEach((p) => expect(new Set(p.stages.map((s) => s.id)).size, `${p.id}: duplicate stage ids`).toBe(p.stages.length));
+    // together, the paths cover every component on the map
+    const covered = new Set(a.pipelines.flatMap((p) => p.stages.flatMap((s) => s.nodes)));
+    a.nodes.forEach((n) => expect(covered.has(n.id), `no stage covers ${n.id}`).toBe(true));
+    a.pipelines.flatMap((p) => p.stages).forEach((st) => {
       st.nodes.forEach((id) => expect(nodes.has(id), `${st.id}: unknown component ${id}`).toBe(true));
       if (st.scenario) expect(scenarios.has(st.scenario), `${st.id}: unknown walkthrough ${st.scenario}`).toBe(true);
       expect(new Set(st.steps.map((x) => x.id)).size, `${st.id}: duplicate box ids`).toBe(st.steps.length);
