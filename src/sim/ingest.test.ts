@@ -68,8 +68,8 @@ describe('six stages', () => {
 describe('the other paths', () => {
   const paths = Object.fromEntries(healthcarePipelinesForTest().map((p) => [p.id, p]));
   const box = (path: string, stage: string, step: string) => paths[path].stages.find((s) => s.id === stage)!.steps.find((s) => s.id === step)!;
-  it('there are five paths, each starting at its preparation and ending with check and respond', () => {
-    expect(Object.keys(paths)).toEqual(['knowledge', 'workflow', 'analytics', 'documents', 'forecast']);
+  it('there are five request paths, each starting at its preparation and ending with check and respond, then evaluation', () => {
+    expect(Object.keys(paths)).toEqual(['knowledge', 'workflow', 'analytics', 'documents', 'forecast', 'evals']);
     for (const id of ['workflow', 'analytics', 'documents', 'forecast']) {
       expect(paths[id].stages[0].phase, id).toBe('ahead');
       expect(paths[id].stages.at(-1)!.id, id).toBe('finish');

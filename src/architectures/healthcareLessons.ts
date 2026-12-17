@@ -1,6 +1,7 @@
 import type { Lesson } from '../core/types';
 import { ACCESS, MIN_CELL, MODULES, PHI_ACCESS, ROLES } from '../data/healthData';
 import { CLINICAL_CONCEPTS, EXTRACTION, GROUNDING, POLICY_SEARCH, ROUTE_RULES, T80_DF3, buildPolicyIndex, classifyIntent, embedClinical, lintSql, planMetricQuery, redactPhi, searchPolicies } from '../sim/health';
+import { GROUNDING_CASES, PRIVACY_CASES, RETRIEVAL_CASES, ROUTING_CASES, SUITES } from '../sim/evals';
 import { f, table } from './helpers';
 
 export const SAMPLE = {
@@ -353,6 +354,66 @@ export function healthLessons(): Record<string, Lesson> {
       why: 'Healthcare systems need to answer who accessed what, and why an answer was released. The trail also shows where the safeguards are too strict or too loose.',
       tradeoff: 'The trail itself is sensitive: it holds who asked about whom. It lives in a restricted zone and stores identifiers only as references.',
       failure: 'If the trail is unavailable, responses are held back. Hash chaining makes an edited record detectable.',
+    },
+
+    /* ---------------- evaluation layer (not in the source flowchart) ---------------- */
+    golden: {
+      tagline: 'Test questions whose right answers were agreed in advance: the practice exam. (Not in the source flowchart; added to explain evaluation.)',
+      arrives: 'Questions written with clinicians, analysts and governance, each with its right answer. Later, the misses found in live use, once a person has confirmed the right answer.',
+      happens: [
+        `Group the questions into suites: ${Object.values(SUITES).map((s) => s.name.toLowerCase()).join(', ')}.`,
+        'Write the right answer for each: the module that should take it, the policy that answers it, whether an answer must be blocked, which identifiers a scan must find.',
+        'A second person checks every right answer before it counts.',
+        'Save the set as a new version, so every score says which exam it came from.',
+      ],
+      leaves: 'The current version of the set, to the evaluation harness.',
+      why: 'Without answers agreed in advance, “the new version seems better” is an opinion. A fixed exam lets two versions of the assistant be compared on exactly the same questions.',
+      tradeoff: 'A set that never changes gets learned: people tune the assistant until it passes, while real questions move on. It needs a steady supply of real misses, and some questions kept away from the people doing the tuning.',
+      failure: 'A wrong right-answer makes a correct assistant fail. That is why a second person checks each one, and why a disputed case is fixed in the set, not argued around.',
+      code: [{ title: 'Three cases from the set (one line each)', lang: 'json', text: [
+        JSON.stringify({ suite: 'routing', question: ROUTING_CASES[7][0], expect: ROUTING_CASES[7][1] }),
+        JSON.stringify({ suite: 'grounding', answer: GROUNDING_CASES[2].claim, cite: GROUNDING_CASES[2].cite, expect: GROUNDING_CASES[2].expect }),
+        JSON.stringify({ suite: 'privacy', text: PRIVACY_CASES[1].text, expect: PRIVACY_CASES[1].expect }),
+      ].join('\n') }],
+    },
+    evals: {
+      tagline: 'Runs the practice exam on every change, and marks a sample of real answers every day. (Not in the source flowchart; added to explain evaluation.)',
+      arrives: 'Ahead of a release: the test set and the proposed change. In operations: a small sample of real answers with the results of their checks.',
+      happens: [
+        'Run every test question through a copy of the assistant that has the change.',
+        `Mark each suite with a rule: ${Object.values(SUITES).map((s) => `${s.name.toLowerCase()}: ${s.checks}`).join('; ')}.`,
+        'For what a rule cannot measure, such as whether an answer is helpful and complete, a language model marks it against a written rubric (an LLM judge). Its marks count only while they agree with people’s.',
+        'Compare with the version staff use today, question by question.',
+        'Gate: the change ships only if every suite stays at or above its line and nothing that passes today fails.',
+      ],
+      subflow: {
+        title: 'marking one change',
+        steps: [
+          { title: 'Run', text: 'Every test question goes through the changed copy.', example: `${ROUTING_CASES.length + RETRIEVAL_CASES.length + GROUNDING_CASES.length + PRIVACY_CASES.length} questions in 4 suites` },
+          { title: 'Mark', text: 'Rules compare each result with the right answer.' },
+          { title: 'Compare', text: 'Question by question against today’s version.', example: 'one fixed and two broken can hide in a similar total' },
+          { title: 'Gate', text: 'Block on anything below its line or anything that got worse.' },
+        ],
+      },
+      leaves: 'Scores per suite and per question, and pass or block for the release, to quality monitoring.',
+      why: 'A change that fixes one thing can quietly break another, for example a new cue word that pulls policy questions away from the policy module. Running the whole exam on every change catches it before staff see it.',
+      tradeoff: 'More questions take longer, and judge marks cost a model call each. The rule-marked suites run on every change; the judge runs before a release and on the daily sample.',
+      failure: 'A judge model can be wrong, or prefer long answers. Its marks are compared with people’s on a sample, and a judge that disagrees too often is not used for the gate until its rubric is fixed.',
+      code: [{ title: 'The release gate (illustrative)', lang: 'python', text: 'for suite in SUITES:\n    now, new = run(suite, current), run(suite, proposed)\n    broken = [q for q in suite if now[q].ok and not new[q].ok]\n    if new.score < suite.line or broken:\n        return Block(suite, broken)\nreturn Release()' }],
+    },
+    monitor: {
+      tagline: 'The report card over time: scores for every release and every day, warnings when they slip, and misses sent back to the exam. (Not in the source flowchart; added to explain evaluation.)',
+      arrives: 'Scores from the harness, for each release and each daily sample. Thumbs up or down from staff, and the edits reviewers make.',
+      happens: [
+        'Show each score over time, per suite and per capability.',
+        'Compare live scores with release scores. A gap means real questions differ from the exam (drift).',
+        'Warn the team when a score crosses its line.',
+        'Send each miss to a person, who writes the right answer and adds it to the test set.',
+      ],
+      leaves: 'Alerts to the team that runs the assistant; new test questions to the test set.',
+      why: 'Quality changes after launch: policies are updated, staff ask new kinds of questions, and a managed model can be updated by its provider. Without marking live answers, the first sign is a complaint. The audit trail records what happened to each request; the report card says how good the answers were.',
+      tradeoff: 'Marking a sample keeps the cost low and can miss rare failures, so riskier capabilities (documents, workflow) are sampled more, and every blocked answer and reviewer edit is always included.',
+      failure: 'Feedback is thin and one-sided: people mostly report what annoys them. It is a reason to look, not a score to chase.',
     },
   };
 }

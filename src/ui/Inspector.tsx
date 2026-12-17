@@ -3,6 +3,7 @@ import type { Architecture, NodeDef, Phase, Scenario, Step, SubFlow } from '../c
 import { PHASE_META, TRUST_META } from '../core/types';
 import { edgesOf, findEdge, findNode, involvement, type RunInvolvement } from '../core/graph';
 import { CodeView, PayloadView } from './Payload';
+import { LayerBlocks, TechChip } from './Layers';
 import { WIDGETS } from './widgets/registry';
 
 const PHASES: Phase[] = ['ahead', 'request', 'background', 'ops'];
@@ -140,13 +141,16 @@ export function NodePanel({ arch, node, scenario, step, onGoto, onSelect }: { ar
   const inv = involvement(arch, scenario, node.id);
   const zone = arch.zones.find((z) => z.id === node.zone)!;
   const L = node.lesson;
+  const Ly = node.layers;
   const link = (id: string) => <button className="link" onClick={() => onSelect(id)}>{findNode(arch, id)?.label}</button>;
   return (
     <div className="panel-body component">
       <div className="kicker">{node.phases.map((p) => <PhaseBadge key={p} p={p} />)}</div>
-      <h2>{node.label}</h2>
-      <p className="tagline">{L.tagline}</p>
+      <h2>{Ly?.icon && <span aria-hidden="true">{Ly.icon} </span>}{Ly?.title ?? node.label}</h2>
+      {Ly?.title && <TechChip text={node.label.replace(/\n/g, ' ')} />}
+      {!Ly && <p className="tagline">{L.tagline}</p>}
       <p className="muted small">{node.sub} · {zone.label} ({TRUST_META[zone.trust]}){node.phases.length > 1 ? ' · flows meet here' : ''}</p>
+      {Ly && <LayerBlocks layers={Ly} />}
 
       <section>
         <h3><span className="q">1</span> What arrives here?</h3>

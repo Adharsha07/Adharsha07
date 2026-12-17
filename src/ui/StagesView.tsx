@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Architecture, Pipeline, Stage, StageStep, StageStepKind } from '../core/types';
 import { PHASE_META } from '../core/types';
 import { PayloadView } from './Payload';
+import { LayerBlocks, TechChip } from './Layers';
 
 const KIND_LABEL: Record<StageStepKind, string> = { input: 'Input', step: 'Step', decision: 'Decision', store: 'Database', model: 'Model', output: 'Output' };
 
@@ -114,9 +115,11 @@ export default function StagesView({ arch, paths, pos, onPos, onMap }: { arch: A
 
         <article className={`stg-card phase-${stage.phase}`} aria-labelledby="stg-title">
           <div className="kicker"><span className={`badge phase-${stage.phase}`}><i className="dot" /> {PHASE_META[stage.phase].label}</span> <span>Stage {si + 1} of {pipeline.stages.length}</span></div>
-          <h3 id="stg-title">{stage.title}</h3>
+          <h3 id="stg-title">{stage.layers?.icon && <span aria-hidden="true">{stage.layers.icon} </span>}{stage.layers?.title ?? stage.title}</h3>
+          {stage.layers?.tech && <TechChip text={stage.layers.tech} />}
           <p className="stg-q">{stage.question}</p>
-          <p>{stage.summary}</p>
+          {stage.layers ? <LayerBlocks layers={stage.layers} /> : <p>{stage.summary}</p>}
+          {stage.note && <p className="small muted stg-note">{stage.note}</p>}
           <p className="stg-io"><span><b>In:</b> {stage.input}</span> <span aria-hidden="true">→</span> <span><b>Out:</b> {stage.output}</span></p>
 
           {stage.explainer && (
@@ -157,8 +160,9 @@ export default function StagesView({ arch, paths, pos, onPos, onMap }: { arch: A
               {stage.scenario && <> <button className="link" onClick={() => onMap(stage.scenario)}>Open the walkthrough on the map</button></>}
             </p>
             <div className="stg-nav">
-              <button className="btn small" disabled={si === 0} onClick={() => onPos(toStage(si - 1))}>← Stage {si}</button>
-              <button className="btn small primary" disabled={si === pipeline.stages.length - 1} onClick={() => onPos(toStage(si + 1))}>Stage {si + 2} →</button>
+              {/* no "Stage 0" before the first stage, and no stage after the last */}
+              {si > 0 && <button className="btn small" onClick={() => onPos(toStage(si - 1))}>← Stage {si}</button>}
+              {si < pipeline.stages.length - 1 && <button className="btn small primary" onClick={() => onPos(toStage(si + 1))}>Stage {si + 2} →</button>}
             </div>
           </div>
         </article>

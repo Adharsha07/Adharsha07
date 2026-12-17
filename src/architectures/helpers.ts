@@ -9,7 +9,7 @@ export const payload = (title: string, format: PayloadFormat, body: string, tag?
 export const zone = (id: string, label: string, trust: Trust, x: number, y: number, w: number, h: number): Zone => ({ id, label, trust, x, y, w, h });
 
 /** Greedy word wrap. A word longer than the width is cut. */
-function wrap(text: string, width: number): string[] {
+export function wrap(text: string, width: number): string[] {
   const out: string[] = [];
   let cur = '';
   for (let w of text.split(' ')) {

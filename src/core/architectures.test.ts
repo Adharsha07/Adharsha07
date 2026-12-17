@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REGISTRY } from '../architectures';
 import { nodeSize, validateArchitecture } from './graph';
+import type { Layers } from './types';
 
 describe.each(REGISTRY)('architecture $id', (entry) => {
   it('is a valid definition', async () => {
@@ -42,6 +43,25 @@ describe.each(REGISTRY)('architecture $id', (entry) => {
         expect(x.why.length, `${st.id}/${x.id}: why`).toBeGreaterThan(20);
         (x.examples ?? []).forEach((p) => expect(p.body.length, `${st.id}/${x.id}: empty example ${p.title}`).toBeGreaterThan(0));
       });
+    });
+  });
+  it('once it explains anything in two layers, it explains every component and stage in both', async () => {
+    const a = await entry.load();
+    if (!a.nodes.some((n) => n.layers)) return;
+    const both = (where: string, L: Layers | undefined) => {
+      expect(L, `${where}: no plain-English and technical layers`).toBeTruthy();
+      expect(L!.plain.length, `${where}: in plain words`).toBeGreaterThan(30);
+      expect(L!.like.length, `${where}: it's like`).toBeGreaterThan(20);
+      expect(L!.technical.length, `${where}: technical`).toBeGreaterThan(30);
+    };
+    a.nodes.forEach((n) => {
+      both(n.id, n.layers);
+      // the plain title shares the box with the technical name: about 8.4 units per character at 15px bold, plus the icon
+      if (n.layers?.title) expect(([...n.layers.title].length + 3) * 8.4, `${n.id}: plain title too long for its box`).toBeLessThanOrEqual(nodeSize(n).w - 12);
+    });
+    a.pipelines?.flatMap((p) => p.stages).forEach((s) => {
+      both(s.id, s.layers);
+      expect(Boolean(s.layers?.title && s.layers.tech), `${s.id}: a stage needs a plain title and a technical name`).toBe(true);
     });
   });
   it('names only interactive widgets that are registered', async () => {

@@ -88,7 +88,8 @@ export function frontDoor(o: { role: Role; question: string; rid: string; scenar
   return {
     id: 'front', short: 'Front door', title: 'Front door: who is asking, and for what?', phase: 'request',
     question: 'What happens to a request before any capability sees it?',
-    summary: `The request passes the first safety layer: sign-in, role, an identifier scan and a role rule for identifiers. Then the orchestrator decides which capability should handle it and checks the role may use it. ${c ? c.note : ''}`.trim(),
+    summary: 'The request passes the first safety layer: sign-in, role, an identifier scan and a role rule for identifiers. Then the orchestrator decides which capability should handle it and checks the role may use it.',
+    note: c?.note,
     input: 'A request typed by a member of staff', output: `The redacted request, routed to ${moduleLabel(module)}`,
     nodes: [PEOPLE[o.role], 'ui', 'api', 'sec', 'lg', 'route', module], scenario: o.scenario,
     steps,

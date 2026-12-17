@@ -9,17 +9,12 @@ import { ABBREVIATIONS, AS_OF, PREVIOUS_FINGERPRINT, QUALITY, RAW_POLICY_RECORD,
 import { fingerprint, tokenize, words } from '../sim/text';
 import { f, json } from './helpers';
 import { otherPaths } from './healthcarePaths';
+import { evalsPath } from './healthcareEvals';
+import { RETRIEVAL_CASES } from '../sim/evals';
 import { comp, grid, ill, jsonv, sim, syn, v3 } from './stageKit';
 
-/** Questions with a known policy, run against the collection before it goes live. */
-export const SEARCH_TESTS: [string, string][] = [
-  ["When must a pharmacist review a patient's medicines?", 'P-MED-11'],
-  ['How soon must a doctor see a deteriorating patient?', 'P-ESC-07'],
-  ['When is a follow-up appointment needed after discharge?', 'P-DIS-02'],
-  ['Which precautions apply to a patient with a resistant infection?', 'P-INF-04'],
-  ['When should an interpreter be offered for consent?', 'P-CON-03'],
-  ['Can I put a patient name in a message?', 'P-DATA-09'],
-];
+/** Questions with a known policy, run against the collection before it goes live (the evaluation's retrieval suite). */
+export const SEARCH_TESTS: [string, string][] = RETRIEVAL_CASES;
 
 /** The question the request-time stages follow, and one that the store cannot answer. */
 export const STAGE_QUESTION = "When must a pharmacist review a patient's medicines?";
@@ -446,8 +441,8 @@ function knowledgePath(): Pipeline {
   };
 }
 
-/** Every path through the assistant, policy answers first. */
-export const healthcarePipelines = (): Pipeline[] => [knowledgePath(), ...otherPaths()];
+/** Every path through the assistant, policy answers first and evaluation last. */
+export const healthcarePipelines = (): Pipeline[] => [knowledgePath(), ...otherPaths(), evalsPath()];
 
 /** @deprecated kept for tests that look at the policy path alone. */
 export const healthcarePipeline = knowledgePath;

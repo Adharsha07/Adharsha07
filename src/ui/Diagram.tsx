@@ -218,7 +218,7 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
               role="button"
               tabIndex={0}
               aria-pressed={selected === n.id}
-              aria-label={`${n.label.replace(/\n/g, ' ')}, ${n.sub}. Runs: ${n.phases.map((p) => PHASE_META[p].label).join(', ')}.${meets ? ' Several flows meet here.' : ''}${isFocus ? ' Active in this step.' : ''}${isErr ? ' The run stops here with an error.' : ''}`}
+              aria-label={`${n.layers?.title ? `${n.layers.title}: ` : ''}${n.label.replace(/\n/g, ' ')}, ${n.sub}. Runs: ${n.phases.map((p) => PHASE_META[p].label).join(', ')}.${meets ? ' Several flows meet here.' : ''}${isFocus ? ' Active in this step.' : ''}${isErr ? ' The run stops here with an error.' : ''}`}
               onClick={() => onSelect(n.id)}
               onKeyDown={(ev) => {
                 if (ev.key === 'Enter' || ev.key === ' ') {
@@ -232,10 +232,25 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
               {(() => {
                 const lines = n.label.split('\n');
                 const lift = n.kind === 'store' ? 7 : 0; // the cylinder's top arc takes some room
+                const L = n.layers;
+                if (L?.title) {
+                  // two layers in one box: the plain title, then the technical name (as in the source), then the sub line
+                  const rows = [
+                    { t: L.icon ? `${L.icon} ${L.title}` : L.title, c: 'node-plain', h: 18 },
+                    ...lines.map((t) => ({ t, c: 'node-tech', h: 13 })),
+                    { t: n.sub, c: 'node-sub', h: 15 },
+                  ];
+                  let top = -rows.reduce((s, r) => s + r.h, 0) / 2 + lift;
+                  return rows.map((r, i) => {
+                    const y = top + r.h * 0.78;
+                    top += r.h;
+                    return <text key={i} className={r.c} y={y} textAnchor="middle">{r.t}</text>;
+                  });
+                }
                 const y0 = (lines.length > 1 ? -14 : -4) + lift;
                 return (
                   <>
-                    {lines.map((l, i) => <text key={i} className="node-label" y={y0 + i * 17} textAnchor="middle">{l}</text>)}
+                    {lines.map((l, i) => <text key={i} className="node-label" y={y0 + i * 17} textAnchor="middle">{i === 0 && L?.icon ? `${L.icon} ${l}` : l}</text>)}
                     <text className="node-sub" y={y0 + (lines.length - 1) * 17 + 18} textAnchor="middle">{n.sub}</text>
                   </>
                 );

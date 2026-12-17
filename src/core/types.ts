@@ -25,6 +25,28 @@ export interface Zone {
   h: number;
 }
 
+/**
+ * The same idea told twice: in everyday words for someone new to AI, and in technical terms for someone who knows a
+ * little. Both layers are always shown together; one never replaces the other.
+ */
+export interface Layers {
+  /**
+   * Plain title, shown big, with the technical name under it, e.g. "Front door security" over "Authentication, RBAC
+   * and PHI Guardrails". Leave it out when the technical name is already plain (e.g. "Doctors").
+   */
+  title?: string;
+  /** One emoji shown before the title. */
+  icon?: string;
+  /** For a stage: the technical name shown as a chip under the plain title. Components use their `label`. */
+  tech?: string;
+  /** "In plain words": one or two sentences an 18-year-old with no tech background can follow. */
+  plain: string;
+  /** "It's like…": an everyday comparison. */
+  like: string;
+  /** "Technical": the same idea in the field's terms. Words in the glossary become tappable here. */
+  technical: string;
+}
+
 export interface NodeDef {
   id: string;
   /** Component name. A newline splits it over two lines (give the node a taller `h`). */
@@ -41,6 +63,8 @@ export interface NodeDef {
   /** Phases in which this component is active. Two or more phases = a place where flows meet. */
   phases: Phase[];
   lesson: Lesson;
+  /** Optional plain-English and technical explanations. With a `title`, the box shows it above the technical name. */
+  layers?: Layers;
 }
 
 export interface EdgeDef {
@@ -187,6 +211,10 @@ export interface Stage {
   scenario?: string;
   /** An optional "why" box shown above the flowchart. */
   explainer?: { title: string; text: string[]; examples?: Payload[] };
+  /** A short note about this path's own example, e.g. a second role used for contrast. */
+  note?: string;
+  /** Optional plain-English and technical explanations, shown in place of the summary. */
+  layers?: Layers;
   steps: StageStep[];
 }
 

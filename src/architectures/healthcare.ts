@@ -5,9 +5,12 @@ import {
   EXTRACTION, GROUNDING, POLICY_SEARCH, ROUTE_RULES, T80_DF3, authorize, backtest, buildPolicyIndex, chainHash, checkClaims, classifyIntent, extractLetter, forecastWeek, governedRates, lintSql, needsReview, numbersIn, phiGate, planMetricQuery, redactPhi, restorePhi,
   searchPolicies, unsupportedNumbers, validatePlan, type DischargePlan, type PolicyHit, type ReviewInput,
 } from '../sim/health';
+import { BETTER_FIX, LIVE_MISS, PRIVACY_CASES, QUICK_FIX, ROUTING_CASES, SUITES, releaseGate, runExam, runPrivacy } from '../sim/evals';
+import { caseList, gateTable, scoreOf, suiteDiff } from './healthcareEvals';
 import { f, json, payload, table, zone } from './helpers';
 import { healthLessons } from './healthcareLessons';
 import { healthcarePipelines } from './healthcareStages';
+import { NODE_LAYERS, STAGE_LAYERS } from './healthcareLayers';
 
 /** The inspector shows about 44 monospaced characters without scrolling, so payload tables wrap to that width. */
 const grid = (head: string[], rows: (string | number)[][]) => table(head, rows, { width: 44 });
@@ -24,10 +27,10 @@ export default function buildHealthcare(): Architecture {
 
   /* ---------------- layout: a closed loop, clockwise from the top left ---------------- */
   const C = [170, 428, 686, 944, 1202]; // five columns
-  const Y = { P: 66, S: 196, M: 358, B: 498, L: 638, C: 778 }; // people, spine, modules, backends, models, safety
+  const Y = { P: 66, S: 196, M: 358, B: 498, L: 638, C: 778, E: 944 }; // people, spine, modules, backends, models, safety, evaluation
   const H = 72;
 
-  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases'], size: { w?: number; h?: number } = {}): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id], ...size });
+  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases'], size: { w?: number; h?: number } = {}): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id], layers: NODE_LAYERS[id], ...size });
   const person = (id: string, label: string, sub: string, x: number) => mk(id, label, sub, 'client', 'z-staff', x, Y.P, ['request'], { w: 190, h: 56 });
 
   const nodes: NodeDef[] = [
@@ -61,6 +64,11 @@ export default function buildHealthcare(): Architecture {
     mk('check', 'Human Review\nRequired?', 'safety layer 3', 'decision', 'z-safe', C[2], Y.C, ['request'], { w: 200, h: H }),
     mk('human', 'Human\nApproval', 'a person decides', 'ops', 'z-safe', C[1], Y.C, ['request', 'ops'], { w: 190, h: H }),
     mk('out', 'Final Response\nor Report', 'with sources', 'process', 'z-safe', C[0], Y.C, ['request', 'ops'], { w: 190, h: H }),
+
+    // the evaluation layer: an assumption, not in the source flowchart
+    mk('golden', 'Golden Test Set', 'known right answers', 'store', 'z-eval', C[2], Y.E, ['ahead', 'ops'], { w: 190, h: H }),
+    mk('evals', 'Evaluation Harness', 'scores + release gate', 'ops', 'z-eval', C[3], Y.E, ['ahead', 'ops'], { w: 190, h: H }),
+    mk('monitor', 'Quality Monitoring', 'drift and feedback', 'ops', 'z-eval', C[4], Y.E, ['ops'], { w: 190, h: H }),
   ];
   const nodeOf = (id: string) => nodes.find((n) => n.id === id)!;
 
@@ -91,6 +99,7 @@ export default function buildHealthcare(): Architecture {
     column('z-audit', 'Audit', 'restricted', 'audit'),
     column('z-llm', 'Managed LLM', 'external', 'llm'),
     zoneFor('z-safe', 'Validation and review', 'internal', ['out', 'human', 'check', 'val'], { b: 40 }),
+    zoneFor('z-eval', 'Evaluation', 'internal', ['golden', 'evals', 'monitor'], { b: 40 }),
   ];
 
   const e = (id: string, from: string, to: string, label: string, phase: EdgeDef['phase'], extra: Partial<EdgeDef> = {}): EdgeDef => ({ id, from, to, label, phase, ...extra });
@@ -131,6 +140,11 @@ export default function buildHealthcare(): Architecture {
     e('human-out', 'human', 'out', 'decision', 'request'),
     e('out-ui', 'out', 'ui', 'answer or report', 'request', { via: [[36, Y.C], [36, Y.S]], boundaryNote: 'response only; identifiers are restored only for roles allowed to see them' }),
     e('out-audit', 'out', 'audit', 'audit record', 'ops', { quiet: true, boundaryNote: 'one record per request; identifiers stored as references' }),
+
+    e('golden-evals', 'golden', 'evals', 'test questions + right answers', 'ahead'),
+    e('val-evals', 'val', 'evals', 'sampled answers + check results', 'ops', { quiet: true }),
+    e('evals-monitor', 'evals', 'monitor', 'scores', 'ops'),
+    e('monitor-golden', 'monitor', 'golden', 'misses become test questions', 'ops', { via: [[C[4], Y.E + 64], [C[2], Y.E + 64]] }),
   ];
 
   /* ---------------- shared pieces for the scenarios ---------------- */
@@ -508,7 +522,76 @@ export default function buildHealthcare(): Architecture {
       { phase: 'ops', title: 'Read the denied requests', focus: ['sec', 'audit'], caption: 'Denials show where roles and real work disagree. A cluster may mean a role is too narrow, or that someone is probing.', payload: sim('Denied this week (illustrative counts)', 'table', grid(['reason', 'role', 'count'], [['identifiers in request', 'analyst', 7], ['identifiers in request', 'manager', 2], ['capability not allowed', 'nurse', 11], ['expired session', 'any', 23]])) },
       { phase: 'ops', title: 'Read the blocked answers', focus: ['val', 'audit'], caption: 'Each blocked answer names the check that failed. A cluster of number failures points to the prompt or the retrieval.', payload: sim('Blocked this week (illustrative counts)', 'table', grid(['failed check', 'count'], [['number not in source', 5], ['cited source not retrieved', 2], ['identifier in output', 0], ['span not found', 0]])) },
       { phase: 'ops', title: 'Read the review queue', focus: ['check', 'human', 'audit'], caption: 'How often reviewers edit or reject shows whether the review rules are about right. Many unchanged approvals mean the threshold may be too cautious.', payload: sim('Human review this week (illustrative counts)', 'table', grid(['outcome', 'count'], [['approved unchanged', 33], ['approved with edit', 6], ['rejected', 2], ['expired without a reviewer', 1]])) },
-      { phase: 'ops', title: 'Turn findings into changes', focus: ['route', 'sec', 'check'], caption: 'Findings become small, reviewed changes: a clarifying menu for ambiguous “report” requests, a clearer message for denied roles, a threshold adjustment. Each ships through change control and shows up in the next review.', payload: sim('Change requests (illustrative)', 'table', grid(['change', 'because'], [['add a report menu to the router', 'unclear intents: 9% of requests'], ['explain denials with the role rule', '11 repeat denials']])) },
+      { phase: 'ops', title: 'Turn findings into changes', focus: ['route', 'sec', 'check'], caption: 'Findings become small, reviewed changes: a clarifying menu for ambiguous “report” requests, a clearer message for denied roles, a threshold adjustment. Each ships through change control, sits the practice exam in the evaluation layer first, and shows up in the next review.', payload: sim('Change requests (illustrative)', 'table', grid(['change', 'because'], [['add a report menu to the router', 'unclear intents: 9% of requests'], ['explain denials with the role rule', '11 repeat denials']])) },
+    ],
+  };
+
+  /* ---------------- evaluation: the practice exam, the marker and the report card ---------------- */
+  const ill = (title: string, format: Payload['format'], body: string) => payload(title, format, body, 'illustrative');
+  const today = runExam({ idx });
+  const quick = runExam({ idx, cues: QUICK_FIX });
+  const better = runExam({ idx, cues: BETTER_FIX });
+  const quickGate = releaseGate(today, quick);
+  const betterGate = releaseGate(today, better);
+  const withMiss = runPrivacy([...PRIVACY_CASES, LIVE_MISS]);
+  const examSize = today.reduce((n, s) => n + s.total, 0);
+  const score = scoreOf;
+  const complaint = ROUTING_CASES.find(([q]) => q.startsWith('Which medicines'))![0];
+  const evaluation: Scenario = {
+    id: 'evals', title: 'Mark the assistant (evaluation)', kind: 'ops',
+    blurb: 'The evaluation layer: a quick fix sits the practice exam and is blocked, a narrower fix passes, and a miss found in live use becomes a new test question.',
+    params: {},
+    steps: [
+      {
+        phase: 'ahead', title: 'Load the practice exam', edge: 'golden-evals', moves: `test set v4 · ${examSize} questions`,
+        caption: 'Someone has proposed a change, so the marker loads the practice exam: questions whose right answers were agreed in advance, in four suites. Every change sits the same exam, which is what makes two versions comparable.',
+        payload: syn('Practice exam v4', 'table', grid(['suite', 'questions', 'marked right when', 'line'], today.map((s) => [s.name, s.total, SUITES[s.id].checks, `${s.line * 100}%`]))),
+      },
+      {
+        phase: 'ahead', title: 'Mark the quick fix', focus: ['evals', 'route'], ms: 40,
+        caption: `Staff complained that “${complaint}” gets a clarifying question. The quick fix makes “medicine” a strong cue for the document module. It fixes that question, but two policy questions about medicines now get a clarifying question instead of an answer: ${score(quick[0])} instead of ${score(today[0])}.`,
+        payload: comp('Routing suite: today and with the quick fix', 'text', suiteDiff(today[0], quick[0], 'quick fix')),
+      },
+      {
+        phase: 'ahead', title: 'Mark the other suites', focus: ['evals', 'chroma', 'val', 'sec'], ms: 120,
+        caption: 'Retrieval, grounding and privacy are marked as well, although only the router changed: a change in one place can break another. Grounding plants wrong answers on purpose (a changed number, an invented source, a claim the policy does not make) to prove the checks still block them.',
+        payload: comp('Other suites with the quick fix', 'table', grid(['suite', 'today', 'quick fix', 'line'], quick.slice(1).map((s, i) => [s.name, score(today[i + 1]), score(s), `${s.line * 100}%`]))),
+      },
+      {
+        phase: 'ahead', title: 'Gate: block the quick fix', focus: ['evals'],
+        caption: 'The gate compares question by question, not only the totals. One question was fixed, two broke and routing fell below its line, so the quick fix does not go live. Whoever proposed it sees exactly which questions broke.',
+        payload: comp('Release gate: quick fix', 'table', gateTable(quickGate)),
+      },
+      {
+        phase: 'ahead', title: 'Mark a narrower fix', focus: ['evals', 'route'],
+        caption: `The narrower fix counts a named patient ([NAME_1]) toward the document module, instead of the word “medicine”. It passes all ${better[0].total} routing questions, nothing gets worse, and it may go live.`,
+        payload: comp('Release gate: narrower fix', 'table', gateTable(betterGate)),
+      },
+      {
+        phase: 'ops', title: 'Put the scores on the report card', edge: 'evals-monitor', moves: 'release scores',
+        caption: 'The released version’s scores are recorded next to its version number, so every later score has something to be compared with.',
+        payload: comp('Report card entry', 'json', json({ release: 'router v12', exam: 'v4', ...Object.fromEntries(better.map((s) => [s.id, score(s)])), gate: betterGate.ok ? 'passed' : 'blocked' })),
+      },
+      {
+        phase: 'ops', title: 'Sample real answers', edge: 'val-evals', moves: 'sampled answers + check results',
+        caption: 'Every day a small share of real answers goes to the marker with the results of their checks. Every blocked answer and every answer a reviewer edited is always included, because that is where mistakes are most likely.',
+        payload: ill('One day’s sample (illustrative counts)', 'table', grid(['answers', 'how many', 'sent to marker'], [['all checked answers', 1840, '2% = 37'], ['blocked by validation', 6, 'all 6'], ['edited by a reviewer', 4, 'all 4']])),
+      },
+      {
+        phase: 'ops', title: 'Mark them, with a judge', focus: ['evals'],
+        caption: 'The same rules mark what they can. A language model marks what a rule cannot, such as whether an answer was complete and helpful, against a written rubric. Its marks are trusted only while they agree with people’s: here 46 of 50 answers that reviewers also marked.',
+        payload: ill('Judge rubric and agreement (illustrative)', 'text', 'RUBRIC\nThe judge sees the question, the sources\nand the answer, and gives two scores:\ncomplete (1-5): does it answer every part\n  of the question?\nhelpful (1-5): could a nurse act on it\n  without searching again?\nand one sentence of reason.\n\nAGREEMENT WITH REVIEWERS\n50 answers marked by both: 46 agree (92%)\nrule: the judge’s marks count only while\n  agreement stays at 85% or more'),
+      },
+      {
+        phase: 'ops', title: 'Watch the report card', edge: 'evals-monitor', moves: 'live scores',
+        caption: 'Live scores are shown next to the release scores. In week 3 “helpful” drops after the provider updated the managed language model, and the team is warned. Without live marking, the first sign would have been a complaint.',
+        payload: ill('Weekly report card (illustrative)', 'table', grid(['week', 'grounded', 'helpful (judge)', 'thumbs down', 'status'], [['1', '99%', '91%', 3, 'ok'], ['2', '99%', '92%', 2, 'ok'], ['3', '98%', '84%', 9, 'ALERT: below 88%'], ['4', '99%', '90%', 4, 'ok after prompt fix']])),
+      },
+      {
+        phase: 'ops', title: 'Turn a miss into a test question', edge: 'monitor-golden', moves: 'new test question',
+        caption: `A reviewer noticed a patient’s name in a draft. It was misspelled (“Aiden Marsch”), so the identifier scan did not recognise it. A person confirms the right answer and it joins the privacy suite, which now scores ${score(withMiss)}. The next release is held until the scan is fixed, and this mistake is tested on every change from now on.`,
+        payload: comp('Privacy suite with the new question', 'text', caseList(withMiss, 'must find')),
+      },
     ],
   };
 
@@ -516,25 +599,26 @@ export default function buildHealthcare(): Architecture {
     id: 'healthcare',
     title: 'Unified Healthcare AI Assistant',
     short: 'Healthcare AI assistant',
-    summary: 'A working map of the source flowchart: four kinds of staff, one front door, three safety layers and five capabilities. Run the success cases, a refusal, an unclear question and a blocked answer, and open any component to see what happens inside it.',
+    summary: 'A working map of the source flowchart: four kinds of staff, one front door, three safety layers and five capabilities, plus an evaluation layer that marks the answers. Run the success cases, a refusal, an unclear question, a blocked answer and an evaluation, and open any component to see what happens inside it.',
     setting: 'Meridian Health, a fictional hospital. Staff, patients, policies and every number are invented.',
     stack: ['FastAPI / Django', 'LangGraph', 'RBAC + PHI guardrails', 'ChromaDB', 'BigQuery / Snowflake', 'Hugging Face / PyTorch', 'Vertex AI / SageMaker', 'Vertex AI / Amazon Bedrock'],
     assumptions: [
       'Source: a flowchart of the Unified Healthcare AI Assistant, supplied for this project. It is the source of truth for the components and the connections: all 24 components and all 29 arrows are drawn as given, in the same order, including both outcomes of “Human Review Required?”.',
-      'Added and labelled as assumed: an audit trail (it explains the operations view) and the trust zones that group components by where data may flow. Everything else comes from the flowchart.',
+      'Added and labelled as assumed: an audit trail (it explains the operations view), an evaluation layer (a practice exam, an exam marker and a report card: it explains how answer quality is measured before and after a release) and the trust zones that group components by where data may flow. Everything else comes from the flowchart.',
       'What happens inside each component is a typical design, described for teaching. The flowchart does not say how the router decides, how retrieval ranks, what the guardrails scan or what the agents do, so the lessons describe what a sensible design would do. They are not a description of any real system.',
       'Where the flowchart gives alternatives (FastAPI or Django, BigQuery or Snowflake, Vertex AI or Bedrock, Vertex AI or SageMaker) the map shows both names. Nothing in the walkthroughs depends on the choice.',
       'Authentication and the identifier rule run before routing (role and permissions are attached); the per-module permission check runs when the router has chosen. The flowchart places both under one box, so this split is an interpretation.',
       'All data is synthetic: Meridian Health, the staff, the patient, the policies, the readmission counts and the arrivals. No real patient data is used or needed.',
-      'The language model is simulated: its outputs are written by hand and then genuinely checked. The embeddings use an eight-concept lexicon, the identifier scan uses patterns plus a list of the synthetic names, the router is rule-based and the clinical extractor is a rule standing in for a fine-tuned model. Their limits are described where they matter.',
+      'The language model is simulated: its outputs are written by hand and then genuinely checked. The embeddings use an eight-concept lexicon, the identifier scan uses patterns plus a list of the synthetic names, the router is rule-based and the clinical extractor is a rule standing in for a fine-tuned model. Their limits are described where they matter. The evaluation scores are computed by running this demo’s router, search, checks and scan against the test set; the daily sample, the judge’s agreement and the weekly report card are illustrative.',
       'The role table, the thresholds and the policy wording are examples. They are not clinical, legal or compliance guidance, and nothing here is medical advice.',
     ],
-    size: { w: 1352, h: 872 },
+    size: { w: 1352, h: 1040 },
     zones, nodes, edges,
-    scenarios: [policy, analytics, forecast, documents, workflow, denied, unclear, blocked, prepare, auditOps],
+    scenarios: [policy, analytics, forecast, documents, workflow, denied, unclear, blocked, prepare, auditOps, evaluation],
     data: {},
     defaultScenario: 'policy',
-    pipelines: healthcarePipelines(),
+    // every stage carries its plain-English and technical layers (see healthcareLayers.ts)
+    pipelines: healthcarePipelines().map((p) => ({ ...p, stages: p.stages.map((s) => ({ ...s, layers: STAGE_LAYERS[s.id] })) })),
   };
 }
 

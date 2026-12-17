@@ -141,14 +141,14 @@ export interface RouteResult {
   reason: string;
 }
 
-export function classifyIntent(text: string): RouteResult {
+export function classifyIntent(text: string, cues: Record<ModuleId, Record<string, number>> = CUES): RouteResult {
   // A lone letter is what a possessive leaves behind (patient's -> patient, s). It carries no cue, so it is dropped.
   const tokens = tokenize(text).filter((t) => !/^[a-z]$/.test(t));
   const grams = new Set<string>([...tokens, ...tokens.slice(1).map((t, i) => `${tokens[i]} ${t}`)]);
-  const scores: IntentScore[] = (Object.keys(CUES) as ModuleId[])
+  const scores: IntentScore[] = (Object.keys(cues) as ModuleId[])
     .map((intent) => {
-      const cues = Object.entries(CUES[intent]).filter(([cue]) => grams.has(cue)).map(([cue, weight]) => ({ cue, weight }));
-      return { intent, score: cues.reduce((s, c) => s + c.weight, 0), cues };
+      const found = Object.entries(cues[intent]).filter(([cue]) => grams.has(cue)).map(([cue, weight]) => ({ cue, weight }));
+      return { intent, score: found.reduce((s, c) => s + c.weight, 0), cues: found };
     })
     .sort((a, b) => b.score - a.score);
   const margin = scores[0].score - scores[1].score;

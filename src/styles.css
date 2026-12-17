@@ -500,3 +500,27 @@ svg.chart text { font: 11px var(--sans); fill: var(--ink-2); }
   .stg-group:not(:last-child)::after { display: none; }
   .stg-card { padding: 10px 12px 12px; }
 }
+
+/* ---------- two layers: plain English and technical, always together ---------- */
+.node-plain { font: 700 15px var(--sans); fill: var(--ink); pointer-events: none; }
+.node-tech { font: 500 11px var(--mono); fill: var(--ink-2); pointer-events: none; }
+.tech-chip { display: inline-block; font: 500 12.5px/1.4 var(--mono); color: var(--ink); background: #eceef2; border: 1px solid #d5d9e2; border-radius: 6px; padding: 2px 8px; margin: 4px 0 8px; }
+.layers { display: grid; gap: 8px; margin: 8px 0 12px; }
+.layer { border-radius: 10px; padding: 9px 12px 10px; border-left: 4px solid var(--lc); background: var(--lb); }
+.layers .layer h4 { margin: 0 0 3px; font: 700 11.5px var(--sans); text-transform: uppercase; letter-spacing: 0.07em; color: var(--lc); }
+.layer p { margin: 0; }
+.layer-plain { --lc: var(--request-ink); --lb: #e3f1ef; }
+.layer-like { --lc: var(--ahead-ink); --lb: #fbefd9; }
+.layer-tech { --lc: #2f3a4d; --lb: #eceef2; }
+.layer-tech p { font-size: 14.5px; }
+.gloss { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-decoration: underline dotted 2px; text-decoration-color: var(--background); text-underline-offset: 3px; border-radius: 3px; }
+.gloss:hover, .gloss.on { background: #e6e0f6; }
+.gloss-card { margin-top: 8px; background: var(--ink); color: #fff; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; }
+.gloss-card p { margin: 6px 0 0; }
+.gloss-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; }
+.gloss-head b { font-size: 15px; }
+.gloss-head span { color: #c9cfdb; }
+.gloss-x { margin-left: auto; background: none; border: 0; color: #fff; font-size: 20px; line-height: 1; padding: 0 4px; }
+.gk { display: block; font: 700 10.5px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: #9fe0d8; }
+.gk.tech { color: #c3c9d6; }
+.stg-note { margin-top: -2px; }
