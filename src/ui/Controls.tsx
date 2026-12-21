@@ -1,6 +1,9 @@
 import type { Player } from '../core/player';
-import type { Scenario, Step } from '../core/types';
+import type { Architecture, Scenario, Step } from '../core/types';
 import { PHASE_META } from '../core/types';
+import { stepMs } from '../core/pace';
+import { Glossed } from './Layers';
+import { titleOf } from './ScenarioPicker';
 
 const Icon = ({ d }: { d: string }) => (
   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d={d} /></svg>
@@ -15,6 +18,7 @@ const I = {
 
 export default function Controls({ player, scenario }: { player: Player; scenario: Scenario }) {
   const { index, total, playing } = player;
+  const step = index >= 0 ? scenario.steps[index] : null;
   return (
     <div className="controls" role="group" aria-label="Walkthrough playback">
       <div className="btns">
@@ -34,43 +38,57 @@ export default function Controls({ player, scenario }: { player: Player; scenari
           max={total - 1}
           value={index}
           onChange={(e) => player.goto(Number(e.target.value))}
-          aria-valuetext={index < 0 ? 'System overview' : `Step ${index + 1} of ${total}: ${scenario.steps[index].title}`}
+          aria-valuetext={step ? `Step ${index + 1} of ${total}: ${step.plain?.title ?? step.title}` : 'System overview'}
         />
         <span className="count" aria-hidden="true">{index < 0 ? 'Overview' : `Step ${index + 1} / ${total}`}</span>
       </div>
       <label className="speed">
         <span>Speed</span>
         <select value={player.speed} onChange={(e) => player.setSpeed(Number(e.target.value))} aria-label="Playback speed">
-          <option value={0.5}>0.5×</option>
-          <option value={1}>1×</option>
-          <option value={2}>2×</option>
+          <option value={0.5}>Slow (0.5×)</option>
+          <option value={1}>Normal</option>
+          <option value={2}>Fast (2×)</option>
         </select>
       </label>
+      {/* how long Play stays on this step: as long as its words take to read */}
+      {playing && step && !player.atEnd && <i key={`${index}-${player.speed}`} className="pace" aria-hidden="true" style={{ animationDuration: `${stepMs(step) / player.speed}ms` }} />}
     </div>
   );
 }
 
-export function Caption({ step, scenario, index }: { step: Step | null; scenario: Scenario; index: number }) {
+/** The two versions of a sentence, side by side where there is room. */
+export function Both({ plain, tech, title }: { plain: string; tech: string; title?: string }) {
+  return (
+    <div className="both">
+      <section className="layer layer-plain"><h4>In plain words</h4><p>{plain}</p></section>
+      <section className="layer layer-tech"><h4>Technical</h4><Glossed key={tech} text={tech} lead={title} /></section>
+    </div>
+  );
+}
+
+export function Caption({ arch, step, scenario, index }: { arch: Architecture; step: Step | null; scenario: Scenario; index: number }) {
   if (!step) {
+    const { icon, title, tech } = titleOf(scenario);
     return (
       <div className="caption overview" aria-live="polite">
-        <div className="cap-head"><span className="badge">System overview</span></div>
-        <p>
-          Every component and connection is shown. Pick a <b>scenario</b>, then press <b>Play</b> or <b>Next</b> to follow one run. Select any component to read how it works.
-        </p>
+        <div className="cap-head"><span className="badge">Walkthrough</span><span>{scenario.steps.length} steps</span></div>
+        <h3><span aria-hidden="true">{icon} </span>{title}</h3>
+        {scenario.plain ? <Both plain={scenario.plain.blurb} title={tech} tech={scenario.blurb} /> : <p>{scenario.blurb}</p>}
+        <p className="cap-tip">Press <b>Play</b> to follow it through the map, or select any box to read what it does. {arch.nodes.some((n) => n.lesson.widgets?.length) && <>Boxes marked <span className="tool-tag">Try it</span> have something to try out.</>}</p>
       </div>
     );
   }
+  const err = step.error;
   return (
-    <div className={`caption ${step.error ? (step.error.severity === 'notice' ? 'is-notice' : 'is-error') : ''}`} aria-live="polite">
+    <div className={`caption ${err ? (err.severity === 'notice' ? 'is-notice' : 'is-error') : ''}`} aria-live="polite">
       <div className="cap-head">
         <span className={`badge phase-${step.phase}`}><i className="dot" /> {PHASE_META[step.phase].label}</span>
         <span className="cap-count">Step {index + 1} of {scenario.steps.length}</span>
         {step.ms !== undefined && <span className="cap-ms" title="Simulated latency">≈ {step.ms} ms</span>}
       </div>
-      <h3>{step.title}</h3>
-      <p>{step.caption}</p>
-      {step.error && <p className="cap-err"><b>{step.error.severity === 'notice' ? 'Run ends without a confident result:' : 'Run stopped:'}</b> {step.error.title}. Open “This step” for the cause and what the caller receives.</p>}
+      <h3>{step.plain?.title ?? step.title}</h3>
+      {step.plain ? <Both plain={step.plain.text} title={step.title} tech={step.caption} /> : <p>{step.caption}</p>}
+      {err && <p className="cap-err"><b>{err.severity === 'notice' ? 'The run ends here, without a sure result.' : 'The run stops here, on purpose.'}</b> The panel “This step” shows why, and what the person sees.</p>}
     </div>
   );
 }

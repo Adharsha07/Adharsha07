@@ -1,30 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Architecture, Segment } from '../core/types';
+import { nodeName } from '../core/graph';
 import { useReducedMotion } from '../core/player';
+import { ENOUGH, useScores } from '../core/scores';
 import Diagram from './Diagram';
+import { ToolLinks, toolsOf } from './Inspector';
 import { LayerBlocks, TechChip } from './Layers';
-import { ViewSwitch } from './StagesView';
-
-type Go = (to: string) => void;
+import { CheckButton } from './Quiz';
+import { SegmentNav } from './SegmentStrip';
+import { ViewSwitch, type Go } from './ViewSwitch';
+import { useTitle } from './useTitle';
 
 const nameOf = (arch: Architecture, id: string) => {
   const n = arch.nodes.find((x) => x.id === id)!;
-  const tech = n.label.replace(/\n/g, ' ');
-  return { n, icon: n.layers?.icon ?? '', title: n.layers?.title ?? tech, tech: n.layers?.title ? tech : n.sub };
+  return { n, ...nodeName(n) };
 };
 
 /** The first screen: the whole system as a few numbered segments, in plain words with the technical version beside it. */
 export function StartHere({ arch, segments, go }: { arch: Architecture; segments: Segment[]; go: Go }) {
+  const { scores } = useScores(arch.id);
+  const known = segments.filter((s) => (scores[s.id] ?? 0) >= ENOUGH).length;
+  useTitle('Start here', arch.name ?? arch.short);
   return (
     <main className="start" data-arch={arch.id} data-view="start">
       <div className="scn-head">
         <h2>{arch.title}, in {segments.length} segments</h2>
-        <ViewSwitch view="start" onStart={() => undefined} onMap={() => go(arch.defaultScenario)} onStages={arch.pipelines?.length ? () => go('stages') : undefined} />
+        <ViewSwitch arch={arch} view="start" go={go} />
       </div>
-      <p className="start-lead">Hospital staff ask a question; this system finds the facts, writes an answer and checks it. Learn it one segment at a time. Each segment is explained in plain words and in technical terms.</p>
+      <p className="start-lead">{arch.plain ?? arch.summary} Learn it one segment at a time, in plain words and in technical terms.</p>
       <p className="start-act">
         <button className="btn primary" onClick={() => go(`tour/${segments[0].id}`)}>Start with segment 1 →</button>
         <button className="btn" onClick={() => go(arch.defaultScenario)}>Watch a question travel through the map</button>
+        {arch.quiz && <button className="btn" onClick={() => go('quiz')}>{known ? `Quiz: ${known} of ${segments.length} segments understood` : 'Quiz: what do you know?'}</button>}
       </p>
       <ol className="seg-list">
         {segments.map((s, i) => (
@@ -38,14 +45,17 @@ export function StartHere({ arch, segments, go }: { arch: Architecture; segments
                 <p className="seg-tech"><b>Technical</b> {s.shortTech}</p>
               </div>
               <p className="seg-eg"><b>{s.offline ? 'Behind the scenes' : 'Example'}</b>{s.example}</p>
-              <button className="btn small" onClick={() => go(`tour/${s.id}`)} aria-label={`Look inside segment ${i + 1}, ${s.title}`}>Look inside →</button>
+              <p className="seg-act">
+                <button className="btn small" onClick={() => go(`tour/${s.id}`)} aria-label={`Look inside →, segment ${i + 1}, ${s.title}`}>Look inside →</button>
+                {arch.quiz && <CheckButton quiz={arch.quiz} seg={s} scores={scores} go={go} />}
+              </p>
             </div>
           </li>
         ))}
       </ol>
       <div className="start-idea">
         <h3>The one idea to remember</h3>
-        <p>Some work is done <b>ahead of time</b>, such as reading the hospital’s policies and preparing them for search. Other work happens <b>every time someone asks</b>: find, answer, check. Most AI systems that answer from documents are built this way.</p>
+        <p>Some work is done <b>ahead of time</b>, such as reading documents and preparing them for search. Other work happens <b>every time someone asks</b>: find, answer, check. Most AI systems that answer from documents are built this way.</p>
       </div>
     </main>
   );
@@ -61,6 +71,9 @@ export function SegmentTour({ arch, segments, id, go }: { arch: Architecture; se
   const pane = useRef<HTMLDivElement>(null);
   const open = box ? nameOf(arch, box) : null;
   const to = (k: number) => go(`tour/${segments[k].id}`);
+  const { scores } = useScores(arch.id);
+  const tools = toolsOf(arch, seg.nodes);
+  useTitle(`${i + 1}. ${seg.title}`, arch.name ?? arch.short);
 
   useEffect(() => setBox(null), [seg.id]);
   useEffect(() => {
@@ -90,19 +103,9 @@ export function SegmentTour({ arch, segments, id, go }: { arch: Architecture; se
       <section className="stage" aria-label="Segment on the map">
         <div className="scn-head">
           <h2>Segment {i + 1} of {segments.length}: {seg.title}</h2>
-          <ViewSwitch view="start" onStart={() => go('start')} onMap={() => go(arch.defaultScenario)} onStages={arch.pipelines?.length ? () => go('stages') : undefined} />
+          <ViewSwitch arch={arch} view="start" go={go} />
         </div>
-        <nav className="seg-strip as-nav" aria-label="Segments">
-          <ol>
-            {segments.map((s, k) => (
-              <li key={s.id} className={`${k === i ? 'on' : ''} ${s.offline ? 'offline' : ''}`}>
-                <button onClick={() => to(k)} aria-current={k === i ? 'step' : undefined} aria-label={`Segment ${k + 1}: ${s.title}`}>
-                  <span className="n">{k + 1}</span><span className="t">{s.title}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </nav>
+        <SegmentNav segments={segments} at={i} onPick={(s) => go(`tour/${s.id}`)} />
         <div className="diagram-card">
           <Diagram arch={arch} steps={[]} index={-1} selected={box} onSelect={select} filter="all" reduced={reduced} fit segment={seg} />
         </div>
@@ -123,13 +126,15 @@ export function SegmentTour({ arch, segments, id, go }: { arch: Architecture; se
               <h2>{open.icon} {open.title}</h2>
               <TechChip text={open.tech} />
               {open.n.layers && <LayerBlocks layers={open.n.layers} />}
+              <ToolLinks arch={arch} tools={toolsOf(arch, [open.n.id])} onSelect={(id) => go(`box/${id}`)} />
+              <button className="btn wide" onClick={() => go(`box/${open.n.id}`)}>Everything about this box, on the system map →</button>
             </>
           ) : (
             <>
               <h2>{seg.icon} {seg.title}</h2>
               <TechChip text={seg.tech} />
               <LayerBlocks layers={seg} />
-              <h4>What’s inside ({seg.nodes.length})</h4>
+              <h3 className="k">What’s inside ({seg.nodes.length})</h3>
               <ul className="seg-boxes">
                 {seg.nodes.map((nid) => {
                   const b = nameOf(arch, nid);
@@ -143,6 +148,13 @@ export function SegmentTour({ arch, segments, id, go }: { arch: Architecture; se
                   );
                 })}
               </ul>
+              <ToolLinks arch={arch} tools={tools} onSelect={(id) => go(`box/${id}`)} />
+              {arch.quiz && (
+                <>
+                  <h3 className="k">Did it stick?</h3>
+                  <CheckButton quiz={arch.quiz} seg={seg} scores={scores} go={go} wide />
+                </>
+              )}
             </>
           )}
         </div>

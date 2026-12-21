@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { stepMs } from './pace';
 import type { Scenario, Step } from './types';
 
 export interface Player {
@@ -22,12 +23,13 @@ export interface Player {
   setSpeed: (s: number) => void;
 }
 
-export const STEP_MS = 5200;
-
-/** Playback state machine. Pausing never changes `index`; changing scenario resets to the overview. */
-export function usePlayer(scenario: Scenario): Player {
+/**
+ * Playback state machine. Pausing never changes `index`. It opens at `start` (a step index taken from the address, -1 for
+ * the overview); choosing another scenario always starts from its overview.
+ */
+export function usePlayer(scenario: Scenario, start = -1): Player {
   const total = scenario.steps.length;
-  const [index, setIndex] = useState(-1);
+  const [index, setIndex] = useState(() => Math.max(-1, Math.min(total - 1, start)));
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const scenarioRef = useRef(scenario.id);
@@ -64,9 +66,9 @@ export function usePlayer(scenario: Scenario): Player {
       setPlaying(false);
       return;
     }
-    const t = window.setTimeout(next, STEP_MS / speed);
+    const t = window.setTimeout(next, step ? stepMs(step) / speed : 0);
     return () => window.clearTimeout(t);
-  }, [playing, index, speed, atEnd, next]);
+  }, [playing, index, speed, atEnd, next, step]);
 
   return useMemo(
     () => ({ index, playing, speed, step, total, atStart: index < 0, atEnd, failed, play, pause, toggle, next, back, reset, goto, setSpeed }),

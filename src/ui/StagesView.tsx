@@ -3,19 +3,11 @@ import type { Architecture, Pipeline, Stage, StageStep, StageStepKind } from '..
 import { PHASE_META } from '../core/types';
 import { PayloadView } from './Payload';
 import { LayerBlocks, TechChip } from './Layers';
+import { nodeName } from '../core/graph';
+import { ViewSwitch, type Go } from './ViewSwitch';
+import { useTitle } from './useTitle';
 
 const KIND_LABEL: Record<StageStepKind, string> = { input: 'Input', step: 'Step', decision: 'Decision', store: 'Database', model: 'Model', output: 'Output' };
-
-/** Switch between the overview, the full system map and the simplified stages. */
-export function ViewSwitch({ view, onStart, onMap, onStages }: { view: 'start' | 'map' | 'stages'; onStart?: () => void; onMap: () => void; onStages?: () => void }) {
-  return (
-    <div className="view-switch" role="group" aria-label="View">
-      {onStart && <button className={view === 'start' ? 'on' : ''} aria-pressed={view === 'start'} onClick={onStart}>Start here</button>}
-      <button className={view === 'map' ? 'on' : ''} aria-pressed={view === 'map'} onClick={onMap}>System map</button>
-      {onStages && <button className={view === 'stages' ? 'on' : ''} aria-pressed={view === 'stages'} onClick={onStages}>Stages</button>}
-    </div>
-  );
-}
 
 export interface StagePos {
   path: string;
@@ -37,8 +29,9 @@ export function resolvePos(paths: Pipeline[], raw: StagePos): { pipeline: Pipeli
   return { pipeline, stage, si, step: stage.steps[ti], ti };
 }
 
-export default function StagesView({ arch, paths, pos, onPos, onMap, onStart }: { arch: Architecture; paths: Pipeline[]; pos: StagePos; onPos: (p: StagePos) => void; onMap: (scenario?: string) => void; onStart?: () => void }) {
+export default function StagesView({ arch, paths, pos, onPos, go }: { arch: Architecture; paths: Pipeline[]; pos: StagePos; onPos: (p: StagePos) => void; go: Go }) {
   const { pipeline, stage, si, step, ti } = resolvePos(paths, pos);
+  useTitle(`${pipeline.label}, stage ${si + 1}`, arch.name ?? arch.short);
   const P = pipeline.id;
   const panelRef = useRef<HTMLElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
@@ -73,7 +66,6 @@ export default function StagesView({ arch, paths, pos, onPos, onMap, onStart }: 
     else acc.push({ phase: s.phase, stages: [[s, i]] });
     return acc;
   }, []);
-  const nodeLabel = (id: string) => arch.nodes.find((n) => n.id === id)?.label.replace(/\n/g, ' ') ?? id;
 
   return (
     <main className="workspace stages-view" data-arch={arch.id} data-view="stages" data-path={pipeline.id}>
@@ -81,14 +73,14 @@ export default function StagesView({ arch, paths, pos, onPos, onMap, onStart }: 
         <div className="scenario-bar">
           <div className="scn-head">
             <h2>Each path, stage by stage</h2>
-            <ViewSwitch view="stages" onStart={onStart} onMap={() => onMap()} onStages={() => undefined} />
+            <ViewSwitch arch={arch} view="stages" go={go} />
           </div>
           <p className="scn-blurb">The system map shows every component at once. Here each capability is followed as its own path, broken into simple stages, each with a flowchart. Pick a path, then a stage, then any box.</p>
           <div className="scn-chips path-chips" role="group" aria-label="Paths">
             {paths.map((p) => (
               <button key={p.id} className={`scn ${p.id === P ? 'on' : ''}`} aria-pressed={p.id === P} onClick={() => onPos({ path: p.id, stage: p.stages[0].id, step: p.stages[0].steps[0].id })}>
-                <span className="kl">{p.stages.length} stages</span>
-                {p.label}
+                <span className="ico" aria-hidden="true">{p.icon}</span>
+                <span className="st"><b>{p.label}</b> <span>{p.tech} · {p.stages.length} stages</span></span>
               </button>
             ))}
           </div>
@@ -119,7 +111,7 @@ export default function StagesView({ arch, paths, pos, onPos, onMap, onStart }: 
           <h3 id="stg-title">{stage.layers?.icon && <span aria-hidden="true">{stage.layers.icon} </span>}{stage.layers?.title ?? stage.title}</h3>
           {stage.layers?.tech && <TechChip text={stage.layers.tech} />}
           <p className="stg-q">{stage.question}</p>
-          {stage.layers ? <LayerBlocks layers={stage.layers} /> : <p>{stage.summary}</p>}
+          {stage.layers ? <LayerBlocks layers={stage.layers} under={3} /> : <p>{stage.summary}</p>}
           {stage.note && <p className="small muted stg-note">{stage.note}</p>}
           <p className="stg-io"><span><b>In:</b> {stage.input}</span> <span aria-hidden="true">→</span> <span><b>Out:</b> {stage.output}</span></p>
 
@@ -157,8 +149,8 @@ export default function StagesView({ arch, paths, pos, onPos, onMap, onStart }: 
 
           <div className="stg-foot">
             <p className="small muted">
-              On the system map: {stage.nodes.map(nodeLabel).join(', ')}.
-              {stage.scenario && <> <button className="link" onClick={() => onMap(stage.scenario)}>Open the walkthrough on the map</button></>}
+              On the system map: {stage.nodes.map((id) => nodeName(arch.nodes.find((n) => n.id === id)!)).map((n) => `${n.icon} ${n.title}`.trim()).join(', ')}.
+              {stage.scenario && <> <button className="link" onClick={() => go(stage.scenario!)}>Open the walkthrough on the map</button></>}
             </p>
             <div className="stg-nav">
               {/* no "Stage 0" before the first stage, and no stage after the last */}
@@ -183,19 +175,19 @@ export default function StagesView({ arch, paths, pos, onPos, onMap, onStart }: 
                 <b>{step.branch.answer}:</b> {step.branch.to}.
               </p>
             )}
-            <h4>What happens</h4>
+            <h3 className="k">What happens</h3>
             <ol className="steps">{step.what.map((w) => <li key={w}>{w}</li>)}</ol>
-            <h4>Why</h4>
+            <h3 className="k">Why</h3>
             <p>{step.why}</p>
             {step.examples && step.examples.length > 0 && (
               <>
-                <h4>Worked example</h4>
+                <h3 className="k">Worked example</h3>
                 {step.examples.map((p) => <PayloadView key={p.title} p={p} />)}
               </>
             )}
             {step.watch && (
               <>
-                <h4>Watch out</h4>
+                <h3 className="k">Watch out</h3>
                 <p className="stg-watch">{step.watch}</p>
               </>
             )}

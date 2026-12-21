@@ -1,6 +1,7 @@
 import { Fragment, useState, type ComponentType, type ReactElement } from 'react';
 import { ACCESS, DISCHARGE_LETTER, MODULES, PATIENT, PHI_ACCESS, ROLES, type Access, type ModuleId, type Role } from '../../data/healthData';
 import { EXTRACTION, ROUTE_RULES, authorize, classifyIntent, extractLetter, needsReview, phiGate, redactPhi, scanPhi, type PhiFinding } from '../../sim/health';
+import { findNode, nodeName } from '../../core/graph';
 import { registerWidgets, type WidgetProps } from './registry';
 import { W } from './Widget';
 
@@ -8,7 +9,8 @@ import { W } from './Widget';
 const ROLE_SHORT: Record<Role, string> = { doctor: 'Doctor', nurse: 'Nurse', analyst: 'Analyst', manager: 'Manager' };
 const roleLabel = (r: Role) => ROLES.find((x) => x.id === r)!.label;
 const moduleLabel = (m: ModuleId) => MODULES.find((x) => x.id === m)!.label;
-const moduleShort = (m: ModuleId) => MODULES.find((x) => x.id === m)!.short;
+/** A capability as it is called on the map, with its technical name under it. */
+const ModuleName = ({ p, id }: { p: WidgetProps; id: ModuleId }) => <>{nodeName(findNode(p.arch, id)!).title}<small>{MODULES.find((x) => x.id === id)!.short}</small></>;
 const LEVEL: Record<Access, { sym: string; text: string; tone: string }> = {
   allow: { sym: '✔', text: 'Allow', tone: 'on_track' },
   limited: { sym: '▲', text: 'Limited', tone: 'review' },
@@ -64,7 +66,7 @@ function RbacMatrix(p: WidgetProps) {
   };
 
   return (
-    <W title="Who may do what" lead="Pick any cell to read the rule. The column marked “this run” is the person asking in the current walkthrough." note="EXAMPLE rules for a fictional hospital. Real access rules come from the hospital’s own governance, not from this table.">
+    <W title="Role permissions (RBAC)" lead="Pick any cell to read the rule. The column marked “this run” is the person asking in the current walkthrough." note="EXAMPLE rules for a fictional hospital. Real access rules come from the hospital’s own governance, not from this table.">
       <div className="tablewrap">
         <table className="matrix">
           <thead>
@@ -74,7 +76,7 @@ function RbacMatrix(p: WidgetProps) {
             </tr>
           </thead>
           <tbody>
-            {MODULES.map((m) => <tr key={m.id}><th scope="row">{m.short}</th>{ROLES.map((r) => cell(r.id, m.id))}</tr>)}
+            {MODULES.map((m) => <tr key={m.id}><th scope="row"><ModuleName p={p} id={m.id} /></th>{ROLES.map((r) => cell(r.id, m.id))}</tr>)}
             <tr className="sep"><th scope="row" title="Identifiable patient data">Identifiers</th>{ROLES.map((r) => cell(r.id, 'phi'))}</tr>
           </tbody>
         </table>
@@ -210,7 +212,7 @@ function IntentRouter(p: WidgetProps) {
       <div className="scores" role="list" aria-label="Score per capability">
         {r.scores.map((s) => (
           <div key={s.intent} role="listitem" className={`score-row${s.intent === r.decision ? ' win' : ''}`}>
-            <span className="who">{moduleShort(s.intent)}</span>
+            <span className="who"><ModuleName p={p} id={s.intent} /></span>
             <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (s.score / scale) * 100)}%` }} /><b className="mark" style={{ left: `${(ROUTE_RULES.minScore / scale) * 100}%` }} /></div>
             <span className="num">{s.score}</span>
             {s.cues.length > 0 && <span className="cues">{s.cues.map((c) => <em key={c.cue}>{c.cue} +{c.weight}</em>)}</span>}
@@ -258,7 +260,7 @@ function ReviewRules(_p: WidgetProps) {
   const same = (c: (typeof REVIEW_CASES)[number]) => c.action === action && c.record === record && Math.abs(c.conf - conf) < 0.005;
 
   return (
-    <W title="Does a person need to review this?" lead="Set what the output does and how confident the lowest field is. Any rule that applies sends the output to a person; only an output that trips no rule goes straight out." note="EXAMPLE rules. Which outputs need a person is a clinical-governance decision for each hospital, not something this demo can settle.">
+    <W title="Human-review rules" lead="Set what the output does and how confident the lowest field is. Any rule that applies sends the output to a person; only an output that trips no rule goes straight out." note="EXAMPLE rules. Which outputs need a person is a clinical-governance decision for each hospital, not something this demo can settle.">
       <div className="presets" role="group" aria-label="Examples">
         {REVIEW_CASES.map((c) => <button key={c.label} className={same(c) ? 'on' : ''} aria-pressed={same(c)} onClick={() => { setAction(c.action); setRecord(c.record); setConf(c.conf); }}>{c.label}</button>)}
       </div>

@@ -115,7 +115,7 @@ function analyticsPath(): Pipeline {
   };
 
   return {
-    id: 'analytics', label: 'Analytics (SQL)', title: 'Analytics: from a question to a checked table',
+    id: 'analytics', icon: '📈', label: 'Number questions', tech: 'Text-to-SQL', title: 'Number questions: from a question to a checked table',
     intro: 'An analyst asks for readmission rates. The numbers come from a governed warehouse view, never from the language model; the model only explains them, and every number it writes is traced back.',
     example: `It follows one synthetic question: “${q}”`,
     phaseNotes: { ahead: 'nightly', request: 'for every question' },
@@ -216,7 +216,7 @@ function forecastPath(): Pipeline {
   };
 
   return {
-    id: 'forecast', label: 'Forecasting (ML)', title: 'Forecasting: from daily counts to a tested prediction',
+    id: 'forecast', icon: '🔮', label: 'Busy-ness forecast', tech: 'Time-series forecasting', title: 'Busy-ness forecast: from daily counts to a tested prediction',
     intro: 'A manager asks how busy the emergency department will be next week. The answer is a number per day with a range, from a method that was tested before it was deployed. No language model is involved and no patient data leaves the hospital.',
     example: `It follows one synthetic request: “${q}”`,
     phaseNotes: { ahead: 'nightly and at each release', request: 'while the person waits' },
@@ -296,7 +296,7 @@ function documentsPath(): Pipeline {
   const meds = byKind('medication');
   const fups = byKind('follow-up');
   return {
-    id: 'documents', label: 'Documents (extraction)', title: 'Documents: from a patient’s letter to a checked summary',
+    id: 'documents', icon: '📄', label: 'Letter reader', tech: 'Information extraction', title: 'Letter reader: from a patient’s letter to a checked summary',
     intro: 'A doctor asks for a summary of a patient’s discharge letter. Identifiers are handled only inside the restricted zone, a privately hosted model extracts fields with their positions, and a low-confidence field sends the summary to a person.',
     example: 'It follows one synthetic letter for a fictional patient.',
     phaseNotes: { ahead: 'at each model release', request: 'while the person waits' },
@@ -394,7 +394,7 @@ function workflowPath(): Pipeline {
   };
 
   return {
-    id: 'workflow', label: 'Workflow (agents)', title: 'Workflow: agents draft a plan, rules check it, a person approves',
+    id: 'workflow', icon: '🗂️', label: 'Task helper', tech: 'Multi-agent workflow', title: 'Task helper: AI agents draft a plan, rules check it, a person approves',
     intro: 'A nurse asks for a discharge checklist and a follow-up booking. Agents gather facts and policies, the language model drafts a plan, rules check it with one retry, and a person approves before anything is created.',
     example: `It follows one synthetic request: “${q}”`,
     phaseNotes: { ahead: 'when a task type is set up', request: 'while the person waits' },

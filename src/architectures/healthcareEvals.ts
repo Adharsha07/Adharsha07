@@ -146,7 +146,7 @@ export function evalsPath(): Pipeline {
   };
 
   return {
-    id: 'evals', label: 'Evaluation (quality)',
+    id: 'evals', icon: '🎯', label: 'Marking the AI', tech: 'Evaluation',
     title: 'Evaluation: how the team knows the answers are good',
     intro: 'The other paths check one answer at a time. This one is about all answers: a practice exam with agreed right answers, a marker that runs it on every change, and a report card that keeps marking real answers after launch. Stages 1 and 2 run before a change goes live; stage 3 runs every day.',
     example: `It follows one proposed change to the router, a quick fix for “${complaint}”, and one miss found in live use: a misspelled patient name. The evaluation layer is an assumption: it is not in the source flowchart.`,

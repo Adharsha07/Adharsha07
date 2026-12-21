@@ -422,7 +422,7 @@ function knowledgePath(): Pipeline {
   };
 
   return {
-    id: 'knowledge', label: 'Policy answers (RAG)',
+    id: 'knowledge', icon: '📖', label: 'Policy answers', tech: 'RAG',
     title: 'Policy answers: from a policy file to a checked answer',
     intro: 'A nurse asks what a policy says. Stages 1 to 4 run ahead of time, whenever a policy is approved or changed: the documents are brought in, cleaned, turned into vectors and stored in a vector database. Stages 5 to 8 run every time someone asks: the front door checks who it is, LangGraph picks the right capability, retrieval finds the passages, and the language model answers from them, with checks.',
     phaseNotes: { ahead: 'once per policy version', request: 'for every question' },

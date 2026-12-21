@@ -1,4 +1,7 @@
+import { HEALTHCARE_QUIZ } from './healthcareQuiz';
 import { HEALTHCARE_SEGMENTS } from './healthcareSegments';
+import { HEALTHCARE_NAMES, HEALTHCARE_STEPS } from './healthcareSteps';
+import { withPlain } from './plain';
 import type { Architecture, EdgeDef, NodeDef, Payload, Scenario, Step, Trust, Zone } from '../core/types';
 import { nodeSize } from '../core/graph';
 import { ACCESS, BED12, DISCHARGE_LETTER, MIN_CELL, MODULES, PATIENT, PHI_ACCESS, ROLES, arrivalsHistory, type ModuleId, type Role } from '../data/healthData';
@@ -37,7 +40,7 @@ export default function buildHealthcare(): Architecture {
   const H = 72;
 
   const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases'], size: { w?: number; h?: number } = {}): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id], layers: NODE_LAYERS[id], ...size });
-  const person = (id: string, label: string, sub: string, x: number) => mk(id, label, sub, 'client', 'z-staff', x, Y.P, ['request'], { w: 190, h: 56 });
+  const person = (id: string, label: string, sub: string, x: number) => mk(id, label, sub, 'client', 'z-staff', x, Y.P, ['request'], { w: 208, h: 56 });
 
   const nodes: NodeDef[] = [
     person('doctors', 'Doctors', 'clinicians', C[0]),
@@ -49,7 +52,7 @@ export default function buildHealthcare(): Architecture {
     mk('api', 'FastAPI / Django', 'API', 'service', 'z-door', C[1], Y.S, ['request'], { w: 190, h: H }),
     mk('sec', 'Authentication, RBAC\nand PHI Guardrails', 'safety layer 1', 'ops', 'z-door', C[2], Y.S, ['request', 'ops'], { w: 220, h: H }),
     mk('lg', 'LangGraph\nOrchestrator', 'state graph', 'process', 'z-route', C[3], Y.S, ['request'], { w: 190, h: H }),
-    mk('route', 'Identify\nUser Intent', 'decision', 'decision', 'z-route', C[4], Y.S, ['request'], { w: 200, h: H }),
+    mk('route', 'Identify\nUser Intent', 'decision', 'decision', 'z-route', C[4], Y.S, ['request'], { w: 220, h: H }),
 
     mk('knowledge', 'Clinical Knowledge\nAssistant', 'policy answers', 'process', 'z-mod', C[0], Y.M, ['request'], { w: 190, h: H }),
     mk('workflow', 'Agentic Workflow\nAutomation', 'multi-step tasks', 'process', 'z-mod', C[1], Y.M, ['request'], { w: 190, h: H }),
@@ -606,7 +609,9 @@ export default function buildHealthcare(): Architecture {
     id: 'healthcare',
     title: 'Unified Healthcare AI Assistant',
     short: 'Healthcare AI assistant',
+    name: 'Hospital assistant',
     summary: 'A working map of the source flowchart: four kinds of staff, one front door, three safety layers and five capabilities, plus an evaluation layer that marks the answers. Run the success cases, a refusal, an unclear question, a blocked answer and an evaluation, and open any component to see what happens inside it.',
+    plain: 'Hospital staff type questions into one app. The system checks who is asking, finds the right facts, lets an AI write the answer, and checks that answer before anyone sees it.',
     setting: 'Meridian Health, a fictional hospital. Staff, patients, policies and every number are invented.',
     stack: ['FastAPI / Django', 'LangGraph', 'RBAC + PHI guardrails', 'ChromaDB', 'BigQuery / Snowflake', 'Hugging Face / PyTorch', 'Vertex AI / SageMaker', 'Vertex AI / Amazon Bedrock'],
     assumptions: [
@@ -621,8 +626,8 @@ export default function buildHealthcare(): Architecture {
     ],
     size: { w: 1352, h: 1040 },
     zones: zones.map((z) => ({ ...z, plain: BAND_NAMES[z.id] })), nodes, edges,
-    scenarios: [policy, analytics, forecast, documents, workflow, denied, unclear, blocked, prepare, auditOps, evaluation],
-    segments: HEALTHCARE_SEGMENTS,
+    scenarios: withPlain([policy, analytics, forecast, documents, workflow, denied, unclear, blocked, prepare, evaluation, auditOps], HEALTHCARE_NAMES, HEALTHCARE_STEPS),
+    segments: HEALTHCARE_SEGMENTS, quiz: HEALTHCARE_QUIZ,
     data: {},
     defaultScenario: 'policy',
     // every stage carries its plain-English and technical layers (see healthcareLayers.ts)

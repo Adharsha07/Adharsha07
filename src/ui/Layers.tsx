@@ -3,7 +3,7 @@ import type { Layers } from '../core/types';
 import { glossParts } from '../data/glossary';
 
 /** A technical sentence whose jargon can be tapped: the explanation opens below the text, in both layers. */
-export function Glossed({ text }: { text: string }) {
+export function Glossed({ text, lead }: { text: string; lead?: string }) {
   const parts = useMemo(() => glossParts(text), [text]);
   const [open, setOpen] = useState<string | null>(null);
   const id = useId();
@@ -11,6 +11,7 @@ export function Glossed({ text }: { text: string }) {
   return (
     <div className="glossed" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(null); } }}>
       <p>
+        {lead && <b>{lead}. </b>}
         {parts.map((p, i) =>
           p.term ? (
             <button key={i} type="button" className={`gloss ${open === p.term.id ? 'on' : ''}`} aria-expanded={open === p.term.id} aria-controls={id}
@@ -43,20 +44,21 @@ export function TechChip({ text }: { text: string }) {
   return <p className="tech-chip"><span className="sr-only">Technical name: </span>{text}</p>;
 }
 
-/** In plain words, an everyday comparison, and the technical version: always shown together. */
-export function LayerBlocks({ layers }: { layers: Layers }) {
+/** In plain words, an everyday comparison, and the technical version: always shown together. `under` is the heading level above it. */
+export function LayerBlocks({ layers, under = 2 }: { layers: Layers; under?: 2 | 3 }) {
+  const H = under === 2 ? 'h3' : 'h4';
   return (
     <div className="layers">
       <section className="layer layer-plain">
-        <h4>In plain words</h4>
+        <H>In plain words</H>
         <p>{layers.plain}</p>
       </section>
       <section className="layer layer-like">
-        <h4>It’s like…</h4>
+        <H>It’s like…</H>
         <p>{layers.like}</p>
       </section>
       <section className="layer layer-tech">
-        <h4>Technical</h4>
+        <H>Technical</H>
         <Glossed key={layers.technical} text={layers.technical} />
       </section>
     </div>

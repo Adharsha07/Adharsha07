@@ -1,37 +1,43 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Architecture, Phase, Scenario } from './core/types';
-import { usePlayer, useReducedMotion, type Player } from './core/player';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Architecture } from './core/types';
 import { loadArchitecture, REGISTRY } from './architectures';
-import Diagram, { Legend } from './ui/Diagram';
-import Controls, { Caption } from './ui/Controls';
-import { NodePanel, StepPanel } from './ui/Inspector';
+import Explorer from './ui/Explorer';
+import QuizView from './ui/Quiz';
 import { SegmentTour, StartHere } from './ui/Segments';
-import { SegmentStrip } from './ui/SegmentStrip';
-import StagesView, { ViewSwitch, type StagePos } from './ui/StagesView';
+import StagesView, { type StagePos } from './ui/StagesView';
 
-const KIND_ICON: Record<Scenario['kind'], string> = { success: '✓', failure: '✕', ambiguous: '◐', ops: '⌕', build: '⚙' };
-const KIND_LABEL: Record<Scenario['kind'], string> = { success: 'Success', failure: 'Failure', ambiguous: 'Ambiguous', ops: 'Operator', build: 'Ahead of time' };
+const SOURCE = 'https://github.com/Adharsha07/Adharsha07';
+const AUTHOR = 'https://github.com/Adharsha07';
 
-/** The route segment that opens an architecture's simplified stages view instead of a scenario. */
-const STAGES = 'stages';
-
-/** The overview that splits the system into numbered segments. It is also what #/<architecture> opens, when there is one. */
-const START = 'start';
-/** #/<architecture>/tour/<segment>: one segment at a time. */
-const TOUR = 'tour';
-
-/** #/<architecture>/<scenario>, or #/<architecture>/stages/<path>/<stage>/<box> */
+/**
+ * Everything has an address:
+ *   #/<architecture>                              its first screen (Start here when it has segments)
+ *   #/<architecture>/<walkthrough>/<step>         a walkthrough, open at a step
+ *   #/<architecture>/box/<component>              the map with one component open
+ *   #/<architecture>/start                        the overview in numbered segments
+ *   #/<architecture>/tour/<segment>               one segment at a time
+ *   #/<architecture>/stages/<path>/<stage>/<box>  the simplified stages
+ *   #/<architecture>/quiz/<segment | order>       the quiz: how you did, or one quick check
+ */
 function parseHash() {
-  const [a, s, x, y, z] = window.location.hash.replace(/^#\/?/, '').split('/');
-  return { arch: a || REGISTRY[0].id, scenario: s || '', pos: { path: x || '', stage: y || '', step: z || '' } };
+  const [a, view, x, y, z] = window.location.hash.replace(/^#\/?/, '').split('/');
+  return { arch: REGISTRY.some((r) => r.id === a) ? a : REGISTRY[0].id, view: view || '', pos: { path: x || '', stage: y || '', step: z || '' } };
+}
+
+/** Change the address without adding to the history. Safari allows only so many changes per minute, so a refusal is ignored. */
+function replaceHash(hash: string) {
+  try {
+    window.history.replaceState(null, '', hash);
+  } catch {
+    /* the address stays one step behind; nothing else depends on it */
+  }
 }
 
 export default function App() {
-  const [archId, setArchId] = useState(() => parseHash().arch);
+  const [at, setAt] = useState(() => ({ ...parseHash(), visit: 0 }));
   const [arch, setArch] = useState<Architecture | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [scenarioId, setScenarioId] = useState(() => parseHash().scenario);
-  const [pos, setPos] = useState<StagePos>(() => parseHash().pos);
+  const { arch: archId, view, pos } = at;
 
   useEffect(() => {
     let live = true;
@@ -46,49 +52,54 @@ export default function App() {
   }, [archId]);
 
   useEffect(() => {
-    const on = () => {
-      const h = parseHash();
-      setArchId(REGISTRY.some((r) => r.id === h.arch) ? h.arch : REGISTRY[0].id);
-      setScenarioId(h.scenario);
-      setPos(h.pos);
-    };
+    const on = () => setAt((was) => ({ ...parseHash(), visit: was.visit + 1 }));
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
 
   const movePos = useCallback((p: StagePos) => {
-    setPos(p);
-    window.history.replaceState(null, '', `#/${archId}/${STAGES}/${p.path}/${p.stage}/${p.step}`);
+    setAt((was) => ({ ...was, pos: p }));
+    replaceHash(`#/${archId}/stages/${p.path}/${p.stage}/${p.step}`);
   }, [archId]);
 
-  const go = (to: string) => {
-    window.location.hash = `/${arch?.id ?? archId}/${to}`;
+  const go = useCallback((to: string) => {
+    window.location.hash = `/${archId}/${to}`;
     window.scrollTo({ top: 0 });
-  };
+  }, [archId]);
+
+  const ready = arch?.id === archId ? arch : null;
+  const scenarioId = ready?.scenarios.some((s) => s.id === view) ? view : ready?.defaultScenario ?? '';
+  const onScenario = useCallback((id: string) => {
+    setAt((was) => ({ ...was, view: id, pos: { path: '', stage: '', step: '' } }));
+    replaceHash(`#/${archId}/${id}`);
+  }, [archId]);
+  const onStep = useCallback((i: number) => {
+    // the overview keeps whatever address opened it
+    if (i >= 0 || /\/\d+$/.test(window.location.hash)) replaceHash(`#/${archId}/${scenarioId}${i >= 0 ? `/${i + 1}` : ''}`);
+  }, [archId, scenarioId]);
+
+  let page = null;
+  if (ready?.segments && (view === 'start' || view === '')) page = <StartHere arch={ready} segments={ready.segments} go={go} />;
+  else if (ready?.segments && view === 'tour') page = <SegmentTour arch={ready} segments={ready.segments} id={pos.path} go={go} />;
+  else if (ready?.segments && ready.quiz && view === 'quiz') page = <QuizView arch={ready} quiz={ready.quiz} segments={ready.segments} part={pos.path} go={go} />;
+  else if (ready?.pipelines?.length && view === 'stages') page = <StagesView key={`${ready.id}-stages`} arch={ready} paths={ready.pipelines} pos={pos} onPos={movePos} go={go} />;
+  else if (ready) {
+    const step = view === scenarioId ? Number(pos.path) : 0;
+    page = (
+      <Explorer key={`${ready.id}-${at.visit}`} arch={ready} scenarioId={scenarioId} start={Number.isInteger(step) ? step - 1 : -1}
+        box={view === 'box' && ready.nodes.some((n) => n.id === pos.path) ? pos.path : null} onScenario={onScenario} onStep={onStep} go={go} />
+    );
+  }
 
   return (
     <div className="app">
-      <Header archId={archId} arch={arch} onArch={(id) => { setScenarioId(''); window.location.hash = `/${id}`; }} />
+      <Header archId={archId} arch={ready} onArch={(id) => { window.location.hash = `/${id}`; window.scrollTo({ top: 0 }); }} />
       {error && <main className="loading" role="alert">Could not load this architecture: {error}</main>}
-      {!arch && !error && <main className="loading" aria-busy="true">Loading architecture…</main>}
-      {arch && arch.segments && (scenarioId === START || scenarioId === '') ? (
-        <StartHere arch={arch} segments={arch.segments} go={go} />
-      ) : arch && arch.segments && scenarioId === TOUR ? (
-        <SegmentTour arch={arch} segments={arch.segments} id={pos.path} go={go} />
-      ) : arch && arch.pipelines?.length && scenarioId === STAGES ? (
-        <StagesView key={`${arch.id}-stages`} arch={arch} paths={arch.pipelines} pos={pos} onPos={movePos} onMap={(scn) => go(scn ?? arch.defaultScenario)} onStart={arch.segments ? () => go(START) : undefined} />
-      ) : arch && (
-        <Explorer
-          key={arch.id}
-          arch={arch}
-          scenarioId={arch.scenarios.some((s) => s.id === scenarioId) ? scenarioId : arch.defaultScenario}
-          onScenario={(id) => { setScenarioId(id); window.history.replaceState(null, '', `#/${arch.id}/${id}`); }}
-          onStages={arch.pipelines?.length ? () => go(STAGES) : undefined}
-          onStart={arch.segments ? () => go(START) : undefined}
-        />
-      )}
+      {!ready && !error && <main className="loading" aria-busy="true">Loading architecture…</main>}
+      {page}
       <footer className="foot">
-        All data is fictional and every run is simulated in your browser. No API keys, no network calls, no model is contacted. Source and notes in the repository README.
+        <p>All data is fictional and every run is simulated in your browser. No API keys, no network calls, no model is contacted.</p>
+        <p>Built by <a href={AUTHOR}>Adharsha Velen</a>. <a href={SOURCE}>See the code and notes on GitHub</a>.</p>
       </footer>
     </div>
   );
@@ -102,16 +113,16 @@ function Header({ archId, arch, onArch }: { archId: string; arch: Architecture |
         <svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#17202e" /><path d="M14 44 L28 30 L38 38 L50 20" fill="none" stroke="#f4efe4" strokeWidth="4" strokeLinecap="round" /><circle cx="14" cy="44" r="5" fill="#e0a526" /><circle cx="28" cy="30" r="5" fill="#2aa7a1" /><circle cx="50" cy="20" r="5" fill="#d9644a" /></svg>
         <div>
           <h1>AI Architecture Explorer</h1>
-          <p>How AI applications work, from data preparation to production monitoring</p>
+          <p>How AI applications work, from data to monitoring</p>
         </div>
       </div>
       <nav className="arch-tabs" aria-label="Architectures">
         {REGISTRY.map((r) => (
           <button key={r.id} className={`tab ${archId === r.id ? 'on' : ''}`} aria-current={archId === r.id ? 'page' : undefined} onClick={() => onArch(r.id)} title={r.blurb}>
-            {r.short}
+            <b>{r.name}</b> <span>{r.short}</span>
           </button>
         ))}
-        <button className="tab about" onClick={() => dlg.current?.showModal()} disabled={!arch}>About &amp; assumptions</button>
+        <button className="tab about" onClick={() => dlg.current?.showModal()} disabled={!arch}><b>About</b> <span>What is real here</span></button>
       </nav>
       <dialog ref={dlg} className="about-dlg" aria-labelledby="about-title" onClick={(e) => e.target === dlg.current && dlg.current?.close()}>
         <form method="dialog">
@@ -124,111 +135,5 @@ function Header({ archId, arch, onArch }: { archId: string; arch: Architecture |
         </form>
       </dialog>
     </header>
-  );
-}
-
-function Explorer({ arch, scenarioId, onScenario, onStages, onStart }: { arch: Architecture; scenarioId: string; onScenario: (id: string) => void; onStages?: () => void; onStart?: () => void }) {
-  const scenario = arch.scenarios.find((s) => s.id === scenarioId)!;
-  const reduced = useReducedMotion();
-  const player = usePlayer(scenario);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<'step' | 'component'>('step');
-  const [filter, setFilter] = useState<Phase | 'all'>('all');
-  const [zoomPref, setZoomPref] = useState<boolean | null>(null);
-  const panelRef = useRef<HTMLElement>(null);
-  const dockRef = useRef<HTMLDivElement>(null);
-
-  // user-driven playback shows the step panel; the auto-advance timer never steals focus from a component
-  const driven: Player = useMemo(() => {
-    const wrap = <A extends unknown[]>(f: (...a: A) => void) => (...a: A) => { setTab('step'); f(...a); };
-    return { ...player, play: wrap(player.play), toggle: wrap(player.toggle), next: wrap(player.next), back: wrap(player.back), reset: wrap(player.reset), goto: wrap(player.goto) };
-  }, [player]);
-
-  const select = useCallback((id: string) => {
-    setSelected(id);
-    setTab('component');
-    if (window.matchMedia('(max-width: 999px)').matches) panelRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
-  }, [reduced]);
-
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (['INPUT', 'TEXTAREA', 'SELECT', 'DIALOG'].includes(t.tagName) || t.isContentEditable) return;
-      if (e.key === 'ArrowRight') { e.preventDefault(); driven.next(); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); driven.back(); }
-      else if (e.key.toLowerCase() === 'r') driven.reset();
-      else if (e.key === ' ' && t === document.body) { e.preventDefault(); driven.toggle(); }
-    };
-    window.addEventListener('keydown', on);
-    return () => window.removeEventListener('keydown', on);
-  }, [driven]);
-
-  // publish the sticky dock height so the panel can scroll below it on narrow screens
-  useEffect(() => {
-    const el = dockRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', `${el.offsetHeight}px`));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const zoom = zoomPref ?? driven.index >= 0;
-  const node = selected ? arch.nodes.find((n) => n.id === selected) ?? null : null;
-
-  return (
-    <main className="workspace" data-arch={arch.id}>
-      <section className="stage" aria-label="Architecture map">
-        <div className="scenario-bar">
-          <div className="scn-head">
-            <h2>{arch.short}</h2>
-            <span className="muted small">{arch.stack.slice(0, 5).join(' · ')}</span>
-            {(onStages || onStart) && <ViewSwitch view="map" onStart={onStart} onMap={() => undefined} onStages={onStages} />}
-          </div>
-          <div className="scn-chips" role="group" aria-label="Scenarios">
-            {arch.scenarios.map((s) => (
-              <button key={s.id} className={`scn kind-${s.kind} ${s.id === scenario.id ? 'on' : ''}`} aria-pressed={s.id === scenario.id} onClick={() => onScenario(s.id)}>
-                <span className="ico" aria-hidden="true">{KIND_ICON[s.kind]}</span>
-                <span className="kl">{KIND_LABEL[s.kind]}</span>
-                {s.title}
-              </button>
-            ))}
-          </div>
-          <p className="scn-blurb">{scenario.blurb}</p>
-        </div>
-        <Legend filter={filter} onFilter={setFilter} arch={arch} />
-        <div className="dock" ref={dockRef}>
-          <Controls player={driven} scenario={scenario} />
-          {arch.segments && <SegmentStrip arch={arch} segments={arch.segments} steps={scenario.steps} index={driven.index} />}
-          <Caption step={driven.step} scenario={scenario} index={driven.index} />
-          <div className="diagram-card">
-            <button className="zoom-btn" onClick={() => setZoomPref(!zoom)} aria-pressed={zoom} title="On narrow screens: switch between the whole map and a readable size">
-              {zoom ? 'Show whole map' : 'Zoom to read'}
-            </button>
-            <Diagram arch={arch} steps={scenario.steps} index={driven.index} selected={selected} onSelect={select} filter={filter} reduced={reduced} fit={!zoom} />
-          </div>
-        </div>
-        <p className="keys-hint" aria-hidden="true">Keyboard: ← → step · Space play/pause · R reset · Tab to a component, Enter to open it</p>
-      </section>
-
-      <aside className="panel" ref={panelRef} aria-label="Inspector">
-        <div className="tabs" role="tablist" aria-label="Inspector views">
-          <button role="tab" id="tab-step" aria-selected={tab === 'step'} aria-controls="pane" className={tab === 'step' ? 'on' : ''} onClick={() => setTab('step')}>
-            {driven.step ? 'This step' : 'Overview'}
-          </button>
-          <button role="tab" id="tab-comp" aria-selected={tab === 'component'} aria-controls="pane" className={tab === 'component' ? 'on' : ''} onClick={() => setTab('component')} disabled={!node}>
-            {node ? node.label : 'Component'}
-          </button>
-        </div>
-        <div id="pane" role="tabpanel" aria-labelledby={tab === 'step' ? 'tab-step' : 'tab-comp'} className="pane">
-          {tab === 'component' && node ? (
-            <NodePanel arch={arch} node={node} scenario={scenario} step={driven.step} onGoto={driven.goto} onSelect={select} />
-          ) : (
-            <StepPanel arch={arch} scenario={scenario} step={driven.step} index={driven.index} onGoto={driven.goto} />
-          )}
-          {tab === 'step' && !node && <p className="hint">Tip: select a component in the diagram to open its explanation here.</p>}
-        </div>
-      </aside>
-    </main>
   );
 }

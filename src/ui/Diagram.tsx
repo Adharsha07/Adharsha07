@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react';
 import type { Architecture, EdgeDef, NodeDef, Phase, Segment, Step, Zone } from '../core/types';
 import { PHASE_META } from '../core/types';
-import { boundaryOf, DECISION_CUT, edgePoints, findEdge, labelPoint, nodeSize, pathOf, stepFocus } from '../core/graph';
+import { boundaryOf, cameraFor, DECISION_CUT, edgePoints, findEdge, labelPoint, nodeName, nodeSize, pathOf, stepFocus, stepLabel, type Rect } from '../core/graph';
 
 interface Props {
   arch: Architecture;
@@ -11,11 +11,22 @@ interface Props {
   onSelect: (id: string) => void;
   filter: Phase | 'all';
   reduced: boolean;
-  /** Show the whole map at once (narrow screens); otherwise the diagram keeps a readable size and scrolls. */
+  /** Shrink the whole map to the width of the page (narrow screens); otherwise it keeps a readable size and scrolls. */
   fit?: boolean;
+  /**
+   * Without it the map is as tall as it needs to be. With it the map fills its card like a window: 'follow' keeps the
+   * current step, or the selected component, in view at a readable size; 'whole' shows everything at once.
+   */
+  camera?: 'follow' | 'whole';
   /** Show one segment: zoom to its components and grey out the rest. */
   segment?: Segment;
+  /** For the quiz: show only the part of the map around these components, and only they can be picked. */
+  choices?: string[];
+  /** Colour components by id: how the answer went. */
+  marks?: Record<string, 'right' | 'wrong'>;
 }
+
+const GLIDE_MS = 520;
 
 const PHASES: Phase[] = ['ahead', 'request', 'background', 'ops'];
 /** With segments, a band says its trust level in plain words as well. */
@@ -77,6 +88,18 @@ function windowOf(arch: Architecture, seg: Segment) {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
+/** The part of the map around a few components, with room for the names of their bands. */
+function partOf(arch: Architecture, ids: string[]): Rect {
+  const at = arch.nodes.filter((n) => ids.includes(n.id)).map((n) => ({ n, ...nodeSize(n) }));
+  const x = Math.max(0, Math.min(...at.map(({ n, w }) => n.x - w / 2)) - 32);
+  const y = Math.max(0, Math.min(...at.map(({ n, h }) => n.y - h / 2)) - 48);
+  return {
+    x, y,
+    w: Math.min(arch.size.w, Math.max(...at.map(({ n, w }) => n.x + w / 2)) + 32) - x,
+    h: Math.min(arch.size.h, Math.max(...at.map(({ n, h }) => n.y + h / 2)) + 30) - y,
+  };
+}
+
 function BandLabel({ z, n }: { z: Zone; n: number }) {
   const small = [z.label, TRUST_BOTH[z.trust]].filter(Boolean).join(' · ');
   return (
@@ -99,8 +122,75 @@ function Marker({ id, color }: { id: string; color: string }) {
   );
 }
 
-export default function Diagram({ arch, steps, index, selected, onSelect, filter, reduced, fit, segment }: Props) {
+type CameraInput = Pick<Props, 'arch' | 'camera' | 'selected' | 'reduced'> & { step: Step | null; view: Rect; label?: Rect };
+
+/**
+ * Moves the map's viewBox directly instead of through React state, so gliding from box to box redraws only the picture.
+ * React keeps the `viewBox` prop constant and therefore never overwrites it.
+ */
+function useCamera(wrap: RefObject<HTMLDivElement | null>, svg: RefObject<SVGSVGElement | null>, { arch, camera, step, selected, view, label, reduced }: CameraInput) {
+  const now = useRef<Rect | undefined>(undefined);
+  const goal = useRef<Rect | undefined>(undefined);
+  const frame = useRef(0);
+  const box = useRef({ w: 0, h: 0 });
+  const seen = useRef<string | null>(null);
+
+  const moveTo = (to: Rect, glide: boolean) => {
+    window.cancelAnimationFrame(frame.current);
+    const from = now.current;
+    const show = (r: Rect) => {
+      now.current = r;
+      svg.current?.setAttribute('viewBox', `${r.x.toFixed(1)} ${r.y.toFixed(1)} ${r.w.toFixed(1)} ${r.h.toFixed(1)}`);
+    };
+    goal.current = to;
+    if (!glide || reduced || !from) return show(to);
+    const start = performance.now();
+    const tick = (t: number) => {
+      const k = Math.min(1, Math.max(0, (t - start) / GLIDE_MS));
+      const e = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
+      const mix = (a: number, b: number) => a + (b - a) * e;
+      show({ x: mix(from.x, to.x), y: mix(from.y, to.y), w: mix(from.w, to.w), h: mix(from.h, to.h) });
+      if (k < 1) frame.current = window.requestAnimationFrame(tick);
+    };
+    frame.current = window.requestAnimationFrame(tick);
+  };
+
+  const aim = (at: Step | string | null, glide: boolean) => {
+    const el = wrap.current;
+    if (!el?.clientWidth || !el.clientHeight) return;
+    box.current = { w: el.clientWidth, h: el.clientHeight };
+    moveTo(cameraFor(arch, camera === 'whole' ? null : at, box.current, { label: typeof at === 'string' ? undefined : label, now: goal.current }), glide);
+  };
+
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    if (!camera) {
+      moveTo(view, false);
+      goal.current = undefined;
+      return;
+    }
+    // a component opened from the side panel comes into view; the next step takes the map back to the walkthrough
+    const opened = selected !== seen.current && selected ? selected : null;
+    seen.current = selected;
+    const at = opened ?? step ?? selected;
+    aim(at, !!goal.current);
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== box.current.w || el.clientHeight !== box.current.h) aim(at, false);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+    // `aim` and `moveTo` only read refs and the values listed here
+  }, [arch, camera, step, selected, view, label, reduced]);
+
+  useEffect(() => () => window.cancelAnimationFrame(frame.current), []);
+
+  return { lookAt: (id: string) => camera === 'follow' && aim(id, true) };
+}
+
+export default function Diagram({ arch, steps, index, selected, onSelect, filter, reduced, fit, camera, segment, choices, marks }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
   const step = index >= 0 ? steps[index] : null;
   const focus = useMemo(() => new Set(stepFocus(arch, step)), [arch, step]);
   const activeEdge = step?.edge ? findEdge(arch, step.edge) : undefined;
@@ -132,36 +222,27 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
     return activeEdge ? (step.reverse ? activeEdge.from : activeEdge.to) : null;
   }, [step, activeEdge]);
 
-  // keep the active component in view when the diagram scrolls (narrow screens)
-  useEffect(() => {
-    const el = wrap.current;
-    if (!el || !step || fit) return;
-    const ids = [...focus];
-    const nodes = ids.map((id) => arch.nodes.find((n) => n.id === id)!).filter(Boolean);
-    if (!nodes.length) return;
-    const cx = nodes.reduce((s, n) => s + n.x, 0) / nodes.length;
-    const cy = nodes.reduce((s, n) => s + n.y, 0) / nodes.length;
-    const svg = el.querySelector('svg');
-    if (!svg) return;
-    const k = svg.clientWidth / arch.size.w;
-    el.scrollTo({ left: cx * k - el.clientWidth / 2, top: cy * k - el.clientHeight / 2, behavior: reduced ? 'auto' : 'smooth' });
-  }, [index, focus, arch, reduced, step, fit]);
+  const pill = useMemo(() => stepLabel(arch, step), [arch, step]);
+
+  const view = useMemo(() => (choices ? partOf(arch, choices) : segment ? windowOf(arch, segment) : { x: 0, y: 0, w: arch.size.w, h: arch.size.h }), [arch, segment, choices]);
+  const { lookAt } = useCamera(wrap, svg, { arch, camera, step, selected, view, label: pill?.at, reduced });
 
   const dim = (phases: Phase[]) => filter !== 'all' && !phases.includes(filter);
-  const inSeg = useMemo(() => (segment ? new Set(segment.nodes) : null), [segment]);
-  const view = segment ? windowOf(arch, segment) : { x: 0, y: 0, w: arch.size.w, h: arch.size.h };
+  const inSeg = useMemo(() => (choices ? new Set(choices) : segment ? new Set(segment.nodes) : null), [segment, choices]);
   const zoneIn = (z: Zone) => !inSeg || arch.nodes.some((n) => n.zone === z.id && inSeg.has(n.id));
   const bandNo = (z: Zone) => (arch.segments ?? []).findIndex((s) => arch.nodes.some((n) => n.zone === z.id && s.nodes.includes(n.id))) + 1;
   const colorVar = (p: Phase) => `var(--${p})`;
 
   return (
-    <div className="diagram-wrap" ref={wrap} tabIndex={-1}>
+    <div className={`diagram-wrap ${camera ? 'window' : ''}`} ref={wrap} tabIndex={-1}>
       <svg
-        className={`diagram ${step ? 'has-step' : ''} ${reduced ? 'reduced' : ''} ${fit ? 'fit' : ''} ${segment ? 'zoomed' : ''}`}
+        ref={svg}
+        className={`diagram ${step ? 'has-step' : ''} ${reduced ? 'reduced' : ''} ${fit ? 'fit' : ''} ${segment || choices ? 'zoomed' : ''}`}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         style={segment ? ({ '--view-w': view.w } as CSSProperties) : undefined}
+        preserveAspectRatio="xMidYMid meet"
         role="group"
-        aria-label={`${arch.title} architecture diagram. ${arch.nodes.length} components. Use Tab to move between components and Enter to open one.`}
+        aria-label={choices ? 'Part of the map. Pick one box.' : `${arch.title} architecture diagram. ${arch.nodes.length} components. Use Tab to move between components and Enter to open one.`}
       >
         <defs>
           {PHASES.map((p) => (
@@ -171,7 +252,7 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
         </defs>
 
         {arch.zones.map((z) => (
-          <g key={z.id} className={`zone trust-${z.trust} ${zoneIn(z) ? (inSeg ? 'in-seg' : '') : 'faded'}`} aria-hidden="true">
+          <g key={z.id} className={`zone trust-${z.trust} ${zoneIn(z) ? (segment ? 'in-seg' : '') : 'faded'}`} aria-hidden="true">
             <rect x={z.x} y={z.y} width={z.w} height={z.h} rx={20} />
           </g>
         ))}
@@ -219,12 +300,8 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
         {activeEdge &&
           geo
             .filter((g) => g.e.id === activeEdge.id)
-            .map(({ e, d, rd, pts, b }) => {
+            .map(({ e, d, rd, b }) => {
               const path = step?.reverse ? rd : d;
-              const [lx, ly] = labelPoint(pts);
-              const text = (step?.moves ?? e.label).slice(0, 44);
-              const w = Math.min(330, text.length * 6.9 + 26);
-              const cx = Math.max(w / 2 + 6, Math.min(arch.size.w - w / 2 - 6, lx));
               const failed = !!step?.error && step.error.severity !== 'notice';
               return (
                 <g key="active" className={`edge-active ${failed ? 'failed' : ''} phase-${step?.phase ?? e.phase}`} aria-hidden="true">
@@ -241,10 +318,6 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
                       <path d="M0 -5.5 L5 -3.3 V1 C5 3.8 2.2 5.5 0 6.6 C-2.2 5.5 -5 3.8 -5 1 V-3.3 Z" />
                     </g>
                   )}
-                  <g className="pill" transform={`translate(${cx} ${ly - 24})`}>
-                    <rect x={-w / 2} y={-13} width={w} height={26} rx={13} />
-                    <text textAnchor="middle" y={4.5}>{text}</text>
-                  </g>
                 </g>
               );
             })}
@@ -255,16 +328,23 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
           const faded = dim(n.phases) || (!!step && !isFocus && !visited) || (!!inSeg && !inSeg.has(n.id));
           const meets = n.phases.length > 1;
           const isErr = errorNode === n.id;
+          const { title, tech } = nodeName(n);
+          const mark = marks?.[n.id];
+          const off = !!choices && !choices.includes(n.id);
+          const tool = !choices && !!n.lesson.widgets?.length;
           return (
             <g
               key={n.id}
               transform={`translate(${n.x} ${n.y})`}
-              className={`node k-${n.kind} ${isFocus ? 'focus' : ''} ${visited ? 'visited' : ''} ${faded ? 'faded' : ''} ${selected === n.id ? 'selected' : ''} ${isErr ? (step?.error?.severity === 'notice' ? 'notice' : 'error') : ''}`}
+              className={`node k-${n.kind} ${isFocus ? 'focus' : ''} ${visited ? 'visited' : ''} ${faded ? 'faded' : ''} ${selected === n.id ? 'selected' : ''} ${isErr ? (step?.error?.severity === 'notice' ? 'notice' : 'error') : ''} ${mark ? `mark-${mark}` : ''}`}
+              data-id={n.id}
               role="button"
-              tabIndex={0}
-              aria-pressed={selected === n.id}
-              aria-label={`${n.layers?.title ? `${n.layers.title}: ` : ''}${n.label.replace(/\n/g, ' ')}, ${n.sub}. Runs: ${n.phases.map((p) => PHASE_META[p].label).join(', ')}.${meets ? ' Several flows meet here.' : ''}${isFocus ? ' Active in this step.' : ''}${isErr ? ' The run stops here with an error.' : ''}`}
-              onClick={() => onSelect(n.id)}
+              tabIndex={off ? -1 : 0}
+              aria-hidden={off || undefined}
+              aria-pressed={choices ? undefined : selected === n.id}
+              aria-label={choices ? `${title}, ${tech}${mark ? `, ${mark === 'right' ? 'the right box' : 'not this one'}` : ''}` : `${title}, ${tech}${n.layers?.title ? `, ${n.sub}` : ''}. Runs: ${n.phases.map((p) => PHASE_META[p].label).join(', ')}.${meets ? ' Several flows meet here.' : ''}${tool ? ' Has a hands-on tool.' : ''}${isFocus ? ' Active in this step.' : ''}${isErr ? ' The run stops here with an error.' : ''}`}
+              onClick={() => !off && onSelect(n.id)}
+              onFocus={(ev) => ev.currentTarget.matches(':focus-visible') && lookAt(n.id)}
               onKeyDown={(ev) => {
                 if (ev.key === 'Enter' || ev.key === ' ') {
                   ev.preventDefault();
@@ -305,6 +385,12 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
                   <circle key={p} cx={-i * 11} cy={0} r={4} fill={colorVar(p)} />
                 ))}
               </g>
+              {tool && (
+                <g className="tool-badge" transform={`translate(${nodeSize(n).w / 2 - (n.kind === 'decision' ? DECISION_CUT : 10) - 27} ${nodeSize(n).h / 2 + 4})`} aria-hidden="true">
+                  <rect x={-27} y={-8.5} width={54} height={17} rx={8.5} />
+                  <text textAnchor="middle" y={3.8}>Try it</text>
+                </g>
+              )}
               {isErr && (
                 <g className={`err-badge ${step?.error?.severity === 'notice' ? 'notice' : ''}`} transform={`translate(${-nodeSize(n).w / 2 + 6} ${-nodeSize(n).h / 2 + 2})`}>
                   <circle r="11" />
@@ -314,27 +400,35 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
             </g>
           );
         })}
+
+        {/* what travels, on top of everything: it names the connection that is moving */}
+        {pill && (
+          <g className={`pill ${step?.error && step.error.severity !== 'notice' ? 'failed' : ''}`} transform={`translate(${pill.at.x + pill.at.w / 2} ${pill.at.y + 13})`} aria-hidden="true">
+            <rect x={-pill.at.w / 2} y={-13} width={pill.at.w} height={26} rx={13} />
+            <text textAnchor="middle" y={4.5}>{pill.text}</text>
+          </g>
+        )}
       </svg>
     </div>
   );
 }
 
 export function Legend({ filter, onFilter, arch }: { filter: Phase | 'all'; onFilter: (f: Phase | 'all') => void; arch: Architecture }) {
-  const meets = arch.nodes.filter((n) => n.phases.length > 1).length;
+  const used = PHASES.filter((p) => arch.nodes.some((n) => n.phases.includes(p)));
   return (
-    <div className="legend" role="group" aria-label="Filter the diagram by when things run">
-      <span className="legend-title">Show</span>
+    <div className="legend" role="group" aria-label="Filter the map by when things run">
+      <span className="legend-title">When it runs</span>
       <button className={`chip ${filter === 'all' ? 'on' : ''}`} aria-pressed={filter === 'all'} onClick={() => onFilter('all')}>All</button>
-      {PHASES.map((p) => (
-        <button key={p} className={`chip phase-chip phase-${p} ${filter === p ? 'on' : ''}`} aria-pressed={filter === p} onClick={() => onFilter(filter === p ? 'all' : p)} title={PHASE_META[p].blurb}>
+      {used.map((p) => (
+        <button key={p} className={`chip phase-chip phase-${p} ${filter === p ? 'on' : ''}`} aria-pressed={filter === p} onClick={() => onFilter(filter === p ? 'all' : p)} title={`${PHASE_META[p].plain} ${PHASE_META[p].blurb}`}>
           <i className="dot" /> {PHASE_META[p].label}
         </button>
       ))}
       <span className="legend-key" title="Dashed outline: components where flows meet, for example a request reading an index that was built ahead of time.">
-        <i className="meet-swatch" /> {meets} flow meeting points
+        <i className="meet-swatch" /> used at more than one time (flows meet)
       </span>
       <span className="legend-key" title="A shield marks a connection that crosses a trust boundary.">
-        <svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle r="8" fill="var(--paper-2)" stroke="var(--ink)" /><path d="M0 -5 L4.5 -3 V1 C4.5 3.5 2 5 0 6 C-2 5 -4.5 3.5 -4.5 1 V-3 Z" fill="var(--ink)" /></svg> trust boundary
+        <svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle r="8" fill="var(--paper-2)" stroke="var(--ink)" /><path d="M0 -5 L4.5 -3 V1 C4.5 3.5 2 5 0 6 C-2 5 -4.5 3.5 -4.5 1 V-3 Z" fill="var(--ink)" /></svg> in or out of a protected area (trust boundary)
       </span>
     </div>
   );

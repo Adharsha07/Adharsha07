@@ -128,11 +128,24 @@ export interface StepError {
   hint?: string;
 }
 
+/** A step told in everyday words. It is shown first; the step's own title and caption are the technical version. */
+export interface PlainStep {
+  title: string;
+  /** One or two short sentences. */
+  text: string;
+  /** What travels, for the label on the map and the "carrying" line. Needed when the technical label is jargon. */
+  moves?: string;
+  /** What the raw data under the step shows, and what to look at in it. */
+  data?: string;
+}
+
 export interface Step {
   phase: Phase;
   title: string;
   /** Narration shown under the diagram. */
   caption: string;
+  /** The same step in everyday words (see architectures/plain.ts). Both versions are always shown together. */
+  plain?: PlainStep;
   /** Active connection, if the step moves data across one. */
   edge?: string;
   /** Animate against the connection direction (e.g. a response). */
@@ -148,12 +161,26 @@ export interface Step {
   error?: StepError;
 }
 
+/** A walkthrough's everyday name and description. `tech` is the short technical name shown under it. */
+export interface PlainScenario {
+  icon: string;
+  title: string;
+  tech: string;
+  /** One sentence: what you will see. */
+  blurb: string;
+  /** Heading of the group it is listed under in the picker. */
+  group: string;
+  /** Id of the walkthrough to suggest when this one ends. */
+  next?: string;
+}
+
 export interface Scenario {
   id: string;
   title: string;
   kind: 'success' | 'failure' | 'ambiguous' | 'ops' | 'build';
   /** One-sentence description for the scenario picker. */
   blurb: string;
+  plain?: PlainScenario;
   /** Scenario inputs read by widgets (e.g. the user question or the order record). */
   params: Record<string, unknown>;
   steps: Step[];
@@ -243,8 +270,11 @@ export interface Stage {
 /** A simplified, stage-by-stage view of one main flow through the architecture. */
 export interface Pipeline {
   id: string;
-  /** Short name in the path picker, e.g. "Policy answers (RAG)". */
+  /** Short name in the path picker: the plain name of the component the path follows, e.g. "Policy answers". */
   label: string;
+  /** Its technical name, shown small next to the label, e.g. "RAG". */
+  tech: string;
+  icon?: string;
   title: string;
   intro: string;
   /** What the stages follow, e.g. one document and one question. */
@@ -257,9 +287,13 @@ export interface Pipeline {
 export interface Architecture<D = unknown> {
   id: string;
   title: string;
-  /** Short name for tabs. */
+  /** Short technical name, for tabs. */
   short: string;
+  /** The everyday name shown above it. */
+  name?: string;
   summary: string;
+  /** The same summary in everyday words. */
+  plain?: string;
   /** Fictional product or setting. */
   setting: string;
   /** Technologies the learner will meet. */
@@ -280,13 +314,60 @@ export interface Architecture<D = unknown> {
   pipelines?: Pipeline[];
   /** Optional overview: the system split into numbered segments (Start here page, tour, map bands). */
   segments?: Segment[];
+  /** Optional quiz: a quick check per segment and the whole journey put in order. Needs `segments`. */
+  quiz?: Quiz;
 }
 
-export const PHASE_META: Record<Phase, { label: string; short: string; blurb: string }> = {
-  ahead: { label: 'Ahead of time', short: 'Ahead', blurb: 'Runs before any user asks: building indexes, training models.' },
-  request: { label: 'Every request', short: 'Request', blurb: 'Runs synchronously while a user waits for a response.' },
-  background: { label: 'Background', short: 'Background', blurb: 'Runs asynchronously: refreshes, retries and alerts.' },
-  ops: { label: 'Operations', short: 'Ops', blurb: 'Captures logs, traces, scores and feedback for operators.' },
+/** Why the right answer is right, told in both layers like everything else. */
+export interface QuizWhy {
+  plain: string;
+  technical: string;
+}
+
+interface QuizBase {
+  id: string;
+  question: string;
+  why: QuizWhy;
+  /** The walkthrough step that shows it: scenario id and the step's technical title. */
+  watch?: { scenario: string; step: string };
+}
+/** Choose one answer. */
+export interface QuizPick extends QuizBase {
+  kind: 'pick';
+  options: string[];
+  /** Index of the right option. */
+  right: number;
+}
+/** Tap the right component on the map. Only a part of the map is shown: the components in `among`, close together. */
+export interface QuizFind extends QuizBase {
+  kind: 'find';
+  node: string;
+  among: string[];
+}
+/**
+ * Match everyday names with technical names, of components or of walkthroughs. Only ids are listed: the names come from
+ * the map and the walkthroughs, so the quiz never disagrees with them.
+ */
+export interface QuizMatch extends QuizBase {
+  kind: 'match';
+  nodes?: string[];
+  walkthroughs?: string[];
+}
+export type QuizQuestion = QuizPick | QuizFind | QuizMatch;
+
+export interface Quiz {
+  /** Questions per segment id. */
+  segments: Record<string, QuizQuestion[]>;
+  /** The last task: put the segments a question passes through in order. */
+  journey: { question: string; order: string[]; why: QuizWhy };
+}
+
+/** When something runs, in both layers: `plain` in everyday words, `blurb` in technical terms. */
+export const PHASE_META: Record<Phase, { label: string; plain: string; blurb: string }> = {
+  ahead: { label: 'Ahead of time', plain: 'Prepared before anyone asks a question.', blurb: 'Offline work: building indexes, training and deploying models.' },
+  request: { label: 'Every request', plain: 'Happens while a person waits for the answer.', blurb: 'Online path: runs synchronously and adds to the response time.' },
+  background: { label: 'Background', plain: 'Happens by itself, without anyone waiting.', blurb: 'Asynchronous jobs: refreshes, retries and alerts.' },
+  ops: { label: 'Operations', plain: 'Keeps a record and shows the team how well it works.', blurb: 'Logs, traces, scores and feedback for operators.' },
 };
 
 export const TRUST_META: Record<Trust, string> = {

@@ -2,6 +2,9 @@ import type { Architecture } from '../core/types';
 
 export interface ArchEntry {
   id: string;
+  /** Everyday name, shown first on the tab. */
+  name: string;
+  /** Technical name, shown under it. */
   short: string;
   blurb: string;
   load: () => Promise<Architecture>;
@@ -12,10 +15,10 @@ export interface ArchEntry {
  * See README: "Add an architecture".
  */
 export const REGISTRY: ArchEntry[] = [
-  { id: 'healthcare', short: 'Healthcare AI assistant', blurb: 'Role-aware assistant with PHI guardrails, intent routing, five capabilities and human review', load: () => import('./healthcare').then((m) => m.default()) },
-  { id: 'rag', short: 'RAG with citations', blurb: 'Answers questions from indexed docs and cites sources', load: () => import('./rag').then((m) => m.default()) },
-  { id: 'prediction', short: 'Prediction service', blurb: 'Trains, evaluates, deploys and serves a model with uncertainty', load: () => import('./prediction').then((m) => m.default()) },
-  { id: 'agent', short: 'Agent workflow (from README)', blurb: 'Inferred from the portfolio README: policy retrieval, forecast, human approval', load: () => import('./agent').then((m) => m.default()) },
+  { id: 'healthcare', name: 'Hospital assistant', short: 'Healthcare AI assistant', blurb: 'Role-aware assistant with PHI guardrails, intent routing, five capabilities and human review', load: () => import('./healthcare').then((m) => m.default()) },
+  { id: 'rag', name: 'Answers from documents', short: 'RAG with citations', blurb: 'Answers questions from indexed docs and cites sources', load: () => import('./rag').then((m) => m.default()) },
+  { id: 'prediction', name: 'Late-delivery predictor', short: 'Prediction service', blurb: 'Trains, evaluates, deploys and serves a model with uncertainty', load: () => import('./prediction').then((m) => m.default()) },
+  { id: 'agent', name: 'Staffing helper', short: 'AI agent workflow', blurb: 'Inferred from the portfolio README: policy retrieval, forecast, human approval', load: () => import('./agent').then((m) => m.default()) },
 ];
 
 const cache = new Map<string, Promise<Architecture>>();

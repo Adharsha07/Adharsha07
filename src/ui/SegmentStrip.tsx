@@ -1,5 +1,6 @@
 import type { Architecture, Segment, Step } from '../core/types';
 import { segmentOfStep } from '../core/graph';
+import { ENOUGH, type Scores } from '../core/scores';
 
 /** "You are here": the numbered segments, with the one the current step is in. */
 export function SegmentStrip({ arch, segments, steps, index }: { arch: Architecture; segments: Segment[]; steps: Step[]; index: number }) {
@@ -16,5 +17,26 @@ export function SegmentStrip({ arch, segments, steps, index }: { arch: Architect
         ))}
       </ol>
     </div>
+  );
+}
+
+/** The same strip as buttons, to move between the pages of the tour or of the quiz. With scores, a tick shows what is understood. */
+export function SegmentNav({ segments, at, onPick, scores }: { segments: Segment[]; at: number; onPick: (s: Segment) => void; scores?: Scores }) {
+  return (
+    <nav className="seg-strip as-nav" aria-label="Segments">
+      <ol>
+        {segments.map((s, k) => {
+          const score = scores?.[s.id];
+          const ok = score !== undefined && score >= ENOUGH;
+          return (
+            <li key={s.id} className={`${k === at ? 'on' : ''} ${s.offline ? 'offline' : ''} ${score === undefined ? '' : ok ? 'ok' : 'again'}`}>
+              <button onClick={() => onPick(s)} aria-current={k === at ? 'step' : undefined} aria-label={`Segment ${k + 1}: ${s.title}${score === undefined ? '' : ok ? ', understood' : ', look again'}`}>
+                <span className="n">{score === undefined ? k + 1 : ok ? '✓' : '!'}</span><span className="t">{s.title}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
