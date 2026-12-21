@@ -392,5 +392,5 @@ export function CheckButton({ quiz, seg, scores, go, wide }: { quiz: Quiz; seg: 
   const score = scores[seg.id];
   const of = quiz.segments[seg.id].length;
   const text = score === undefined ? `Quick check: ${of} questions` : score >= ENOUGH ? `✓ Quick check: ${score} of ${of}` : `Look again: ${score} of ${of}`;
-  return <button className={`btn check ${wide ? 'wide' : 'small'} ${score === undefined ? '' : score >= ENOUGH ? 'ok' : 'again'}`} onClick={() => go(`quiz/${seg.id}`)} aria-label={`${text}, ${seg.title}`}>{text}</button>;
+  return <button className={`btn check ${wide ? 'wide' : 'small'} ${score === undefined ? '' : score >= ENOUGH ? 'ok' : 'again'}`} onClick={() => go(`quiz/${seg.id}`)}>{text}<span className="sr-only">, {seg.title}</span></button>;
 }

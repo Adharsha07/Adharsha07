@@ -19,12 +19,13 @@ const I = {
 export default function Controls({ player, scenario }: { player: Player; scenario: Scenario }) {
   const { index, total, playing } = player;
   const step = index >= 0 ? scenario.steps[index] : null;
+  const action = playing ? 'Pause' : index >= 0 && player.atEnd ? 'Replay' : 'Play';
   return (
     <div className="controls" role="group" aria-label="Walkthrough playback">
       <div className="btns">
         <button className="btn" onClick={player.back} disabled={index < 0} aria-label="Back one step"><Icon d={I.back} /><span>Back</span></button>
-        <button className="btn primary" onClick={player.toggle} aria-label={playing ? 'Pause playback' : 'Play walkthrough'} aria-pressed={playing}>
-          <Icon d={playing ? I.pause : I.play} /><span>{playing ? 'Pause' : index < 0 ? 'Play' : player.atEnd ? 'Replay' : 'Play'}</span>
+        <button className="btn primary" onClick={player.toggle} aria-label={`${action} walkthrough`}>
+          <Icon d={playing ? I.pause : I.play} /><span>{action}</span>
         </button>
         <button className="btn" onClick={player.next} disabled={player.atEnd} aria-label="Next step"><Icon d={I.next} /><span>Next</span></button>
         <button className="btn" onClick={player.reset} disabled={index < 0 && !playing} aria-label="Reset to the system overview"><Icon d={I.reset} /><span>Reset</span></button>
@@ -56,12 +57,13 @@ export default function Controls({ player, scenario }: { player: Player; scenari
   );
 }
 
-/** The two versions of a sentence, side by side where there is room. */
-export function Both({ plain, tech, title }: { plain: string; tech: string; title?: string }) {
+/** The two versions of a sentence, side by side where there is room. `under` is the heading level above it. */
+export function Both({ plain, tech, title, under = 3 }: { plain: string; tech: string; title?: string; under?: 2 | 3 }) {
+  const H = under === 2 ? 'h3' : 'h4';
   return (
     <div className="both">
-      <section className="layer layer-plain"><h4>In plain words</h4><p>{plain}</p></section>
-      <section className="layer layer-tech"><h4>Technical</h4><Glossed key={tech} text={tech} lead={title} /></section>
+      <section className="layer layer-plain"><H>In plain words</H><p>{plain}</p></section>
+      <section className="layer layer-tech"><H>Technical</H><Glossed key={tech} text={tech} lead={title} /></section>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react';
 import type { Architecture, EdgeDef, NodeDef, Phase, Segment, Step, Zone } from '../core/types';
 import { PHASE_META } from '../core/types';
 import { boundaryOf, cameraFor, DECISION_CUT, edgePoints, findEdge, labelPoint, nodeName, nodeSize, pathOf, stepFocus, stepLabel, type Rect } from '../core/graph';
@@ -343,7 +343,7 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
               tabIndex={off ? -1 : 0}
               aria-hidden={off || undefined}
               aria-pressed={choices ? undefined : selected === n.id}
-              aria-label={choices ? `${title}, ${tech}${mark ? `, ${mark === 'right' ? 'the right box' : 'not this one'}` : ''}` : `${title}, ${tech}${n.layers?.title ? `, ${n.sub}` : ''}. Runs: ${n.phases.map((p) => PHASE_META[p].label).join(', ')}.${meets ? ' Several flows meet here.' : ''}${tool ? ' Has a hands-on tool.' : ''}${isFocus ? ' Active in this step.' : ''}${isErr ? ' The run stops here with an error.' : ''}`}
+              aria-label={choices ? `${title}, ${tech}, ${n.sub}${mark ? `, ${mark === 'right' ? 'the right box' : 'not this one'}` : ''}` : `${title}, ${tech}, ${n.sub}.${tool ? ' Try it: has a hands-on tool.' : ''} Runs: ${n.phases.map((p) => PHASE_META[p].label).join(', ')}.${meets ? ' Several flows meet here.' : ''}${isFocus ? ' Active in this step.' : ''}${isErr ? ' The run stops here with an error.' : ''}`}
               onClick={() => !off && onSelect(n.id)}
               onFocus={(ev) => ev.currentTarget.matches(':focus-visible') && lookAt(n.id)}
               onKeyDown={(ev) => {
@@ -370,13 +370,14 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
                   return rows.map((r, i) => {
                     const y = top + r.h * 0.78;
                     top += r.h;
-                    return <text key={i} className={r.c} y={y} textAnchor="middle">{r.t}</text>;
+                    // the space keeps the lines apart when the box is read as one text
+                    return <Fragment key={i}><text className={r.c} y={y} textAnchor="middle">{r.t}</text>{' '}</Fragment>;
                   });
                 }
                 const y0 = (lines.length > 1 ? -14 : -4) + lift;
                 return (
                   <>
-                    {lines.map((l, i) => <text key={i} className="node-label" y={y0 + i * 17} textAnchor="middle">{i === 0 && L?.icon ? `${L.icon} ${l}` : l}</text>)}
+                    {lines.map((l, i) => <Fragment key={i}><text className="node-label" y={y0 + i * 17} textAnchor="middle">{i === 0 && L?.icon ? `${L.icon} ${l}` : l}</text>{' '}</Fragment>)}
                     <text className="node-sub" y={y0 + (lines.length - 1) * 17 + 18} textAnchor="middle">{n.sub}</text>
                   </>
                 );

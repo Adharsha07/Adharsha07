@@ -110,7 +110,7 @@ export function Overview({ arch, onSelect }: { arch: Architecture; onSelect: Sel
       <section>
         <h2>{arch.name ?? arch.title}</h2>
         {arch.name && <TechChip text={arch.title} />}
-        {arch.plain ? <Both plain={arch.plain} tech={arch.summary} /> : <p>{arch.summary}</p>}
+        {arch.plain ? <Both plain={arch.plain} tech={arch.summary} under={2} /> : <p>{arch.summary}</p>}
         <p className="muted small"><b>Setting:</b> {arch.setting}</p>
       </section>
       {tools.length > 0 && (

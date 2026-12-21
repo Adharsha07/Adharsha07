@@ -23,7 +23,7 @@ const cell = (text: string) => text.split(/(\S+)/).map((w, i) => {
 function Body({ p }: { p: Payload }) {
   const parts = useMemo(() => (p.format === 'table' || p.format === 'text' ? bodyParts(p.body) : [p.body]), [p]);
   return (
-    <div className="p-body" tabIndex={0} role="group" aria-label={p.title}>
+    <div className="p-body" tabIndex={0} role="region" aria-label={p.title}>
       {parts.map((x, i) => typeof x === 'string' ? <pre key={i}><code>{x}</code></pre> : (
         <table key={i} className={x.head.length > 3 ? 'many' : undefined}>
           <thead><tr>{x.head.map((c, k) => <th key={k} scope="col">{cell(c)}</th>)}</tr></thead>
@@ -58,7 +58,7 @@ export function CodeView({ title, lang, text }: { title: string; lang: string; t
   return (
     <figure className="payload fmt-code">
       <figcaption><span className="p-title">{title}</span><span className="tag tag-lang">{lang}</span></figcaption>
-      <div className="p-body" tabIndex={0} role="group" aria-label={title}><pre><code>{text}</code></pre></div>
+      <div className="p-body" tabIndex={0} role="region" aria-label={title}><pre><code>{text}</code></pre></div>
     </figure>
   );
 }

@@ -30,8 +30,10 @@ export function SegmentNav({ segments, at, onPick, scores }: { segments: Segment
           const ok = score !== undefined && score >= ENOUGH;
           return (
             <li key={s.id} className={`${k === at ? 'on' : ''} ${s.offline ? 'offline' : ''} ${score === undefined ? '' : ok ? 'ok' : 'again'}`}>
-              <button onClick={() => onPick(s)} aria-current={k === at ? 'step' : undefined} aria-label={`Segment ${k + 1}: ${s.title}${score === undefined ? '' : ok ? ', understood' : ', look again'}`}>
-                <span className="n">{score === undefined ? k + 1 : ok ? '✓' : '!'}</span><span className="t">{s.title}</span>
+              <button onClick={() => onPick(s)} aria-current={k === at ? 'step' : undefined}>
+                <span className="sr-only">Segment {k + 1}: </span>
+                <span className="n" aria-hidden="true">{score === undefined ? k + 1 : ok ? '✓' : '!'}</span><span className="t">{s.title}</span>
+                {score !== undefined && <span className="sr-only">{ok ? ', understood' : ', look again'}</span>}
               </button>
             </li>
           );

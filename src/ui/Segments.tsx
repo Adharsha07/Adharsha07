@@ -24,7 +24,8 @@ export function StartHere({ arch, segments, go }: { arch: Architecture; segments
   return (
     <main className="start" data-arch={arch.id} data-view="start">
       <div className="scn-head">
-        <h2>{arch.title}, in {segments.length} segments</h2>
+        <h2>{arch.name ?? arch.title}, in {segments.length} segments</h2>
+        {arch.name && <TechChip text={arch.short} />}
         <ViewSwitch arch={arch} view="start" go={go} />
       </div>
       <p className="start-lead">{arch.plain ?? arch.summary} Learn it one segment at a time, in plain words and in technical terms.</p>
@@ -46,7 +47,7 @@ export function StartHere({ arch, segments, go }: { arch: Architecture; segments
               </div>
               <p className="seg-eg"><b>{s.offline ? 'Behind the scenes' : 'Example'}</b>{s.example}</p>
               <p className="seg-act">
-                <button className="btn small" onClick={() => go(`tour/${s.id}`)} aria-label={`Look inside →, segment ${i + 1}, ${s.title}`}>Look inside →</button>
+                <button className="btn small" onClick={() => go(`tour/${s.id}`)}>Look inside →<span className="sr-only">, segment {i + 1}, {s.title}</span></button>
                 {arch.quiz && <CheckButton quiz={arch.quiz} seg={s} scores={scores} go={go} />}
               </p>
             </div>

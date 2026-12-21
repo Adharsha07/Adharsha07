@@ -126,7 +126,15 @@ function Header({ archId, arch, onArch }: { archId: string; arch: Architecture |
       </nav>
       <dialog ref={dlg} className="about-dlg" aria-labelledby="about-title" onClick={(e) => e.target === dlg.current && dlg.current?.close()}>
         <form method="dialog">
-          <h2 id="about-title">{arch?.title}: assumptions and simulation</h2>
+          {/* the first button gets the focus, so the window opens at the top instead of at the last line */}
+          <div className="about-head"><h2 id="about-title">What is real here, and what is made up?</h2><button className="btn small">Close ×</button></div>
+          <div className="layers">
+            <section className="layer layer-plain">
+              <h3>In plain words</h3>
+              <p>This is a place to learn, not a real service. The people, the companies and the questions are made up. No AI service is contacted: what “the AI” writes was prepared in advance. The searches, sums and scores are real, and your browser works them out. Your quiz results stay on this device.</p>
+            </section>
+          </div>
+          <h3>Technical: {arch?.title}</h3>
           <p><b>Setting:</b> {arch?.setting}</p>
           <p><b>Technologies shown:</b> {arch?.stack.join(', ')}</p>
           <ul>{arch?.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
