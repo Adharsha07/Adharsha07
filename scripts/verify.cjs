@@ -177,12 +177,14 @@ async function hospitalTools() {
   await page.waitForSelector('main[data-arch="healthcare"] svg.diagram g.node');
   const tags = (await page.$$eval('text.edge-tag', (t) => t.map((x) => x.textContent))).sort().join(',');
   ok('[healthcare] the review decision shows its Yes and No branches on the map', tags === 'No,Yes', tags);
+  await page.goto(`${BASE}#/healthcare/policy/19`);
+  await page.waitForSelector('g.edge-active', { state: 'attached' });
   const above = await page.evaluate(() => {
     const kids = [...document.querySelector('svg.diagram').children];
     const labels = kids.flatMap((k, i) => (k.querySelector('.band-label') ? [i] : []));
-    return labels.length > 0 && Math.min(...labels) > Math.max(...kids.map((k, i) => (k.classList.contains('edge') ? i : -1)));
+    return labels.length > 0 && Math.min(...labels) > Math.max(...kids.map((k, i) => (k.matches('.edge, .edge-active') ? i : -1)));
   });
-  ok('[healthcare] band names are drawn above the connections so a line never runs through them', above);
+  ok('[healthcare] band names are drawn above the connections, the active one too, so a line never runs through them', above);
 
   await tap(page, 'sec');
   const cell = async (name) => { await page.locator(`table.matrix button[aria-label^="${name}"]`).click(); return oneLine(await page.locator('.widget .decision').first().innerText()); };

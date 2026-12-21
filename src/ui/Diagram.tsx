@@ -281,11 +281,6 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
           );
         })}
 
-        {/* zone names sit above the connections, with a halo, so a line that enters a narrow zone never runs through its name */}
-        {arch.zones.map((z) => (
-          <g key={`${z.id}-label`} className={zoneIn(z) ? '' : 'faded-band'}><BandLabel z={z} n={bandNo(z)} /></g>
-        ))}
-
         {/* branch words such as Yes / No; the active connection shows its own label instead */}
         {geo
           .filter(({ e }) => e.tag && activeEdge?.id !== e.id)
@@ -322,6 +317,11 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
                 </g>
               );
             })}
+
+        {/* zone names sit above the connections, the active one included, with a halo, so a line that enters a narrow zone never runs through its name */}
+        {arch.zones.map((z) => (
+          <g key={`${z.id}-label`} className={zoneIn(z) ? '' : 'faded-band'}><BandLabel z={z} n={bandNo(z)} /></g>
+        ))}
 
         {arch.nodes.map((n) => {
           const isFocus = focus.has(n.id);
