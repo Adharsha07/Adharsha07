@@ -2,7 +2,9 @@ import type { Architecture, EdgeDef, Lesson, NodeDef, Scenario, Step } from '../
 import { POLICIES, WARD, censusHistory, outlook, surgeDays } from '../data/agentData';
 import { buildBm25, searchBm25 } from '../sim/bm25';
 import { fingerprint, tokenize } from '../sim/text';
+import { AGENT_LAYERS, AGENT_NAMES, AGENT_STEPS, AGENT_SUMMARY, AGENT_ZONES } from './agentPlain';
 import { f, json, payload, table, zone } from './helpers';
+import { withPlain } from './plain';
 
 /**
  * A third, smaller architecture derived from the repository README. The README describes one project in a single
@@ -35,7 +37,7 @@ export default function buildAgent(): Architecture {
     generator: { tagline: 'Produces repeatable synthetic occupancy data from a seed.', arrives: 'A seed and parameters.', happens: ['Generate weekday patterns plus noise.', 'Write rows to the database.'], leaves: 'Synthetic daily occupancy.', why: 'No real patient data is ever needed for a demonstration.', tradeoff: 'The patterns are only as rich as the generator.', failure: 'The same seed always gives the same data, so failures are reproducible.' },
   };
 
-  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases']): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id] });
+  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases']): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id], layers: AGENT_LAYERS[id] });
   const nodes: NodeDef[] = [
     mk('polDocs', 'Policy documents', 'synthetic Markdown', 'source', 'z-pol', 520, 105, ['ahead']),
     mk('polIdx', 'Policy index', 'BM25 passages', 'store', 'z-data', 730, 105, ['ahead', 'request']),
@@ -136,7 +138,7 @@ export default function buildAgent(): Architecture {
     id: 'prepare', title: 'Prepare data', kind: 'build', blurb: 'Ahead of time: policies are indexed and synthetic occupancy is generated.', params: {},
     steps: [
       { phase: 'ahead', title: 'Index the policy documents', edge: 'pol-idx', moves: 'policy passages', caption: 'Each policy is tokenised and added to an inverted index with its id and version.', payload: payload('Policy records (synthetic)', 'table', table(['id', 'title', 'version', 'words'], POLICIES.map((p) => [p.id, p.title, p.version, p.text.split(' ').length])), 'synthetic') },
-      { phase: 'ahead', title: 'Index is ready', focus: ['polIdx'], caption: 'Retrieval will use this index at request time.', payload: payload('Inverted index', 'text', ['surge', 'overflow', 'occupancy', 'discharge'].map((t) => `${t.padEnd(10)} → ${(bm25.postings.get(t) ?? []).map((q) => q.id).join(', ') || '–'}`).join('\n'), 'computed') },
+      { phase: 'ahead', title: 'Index is ready', focus: ['polIdx'], caption: 'Retrieval will use this index at request time.', payload: payload('Inverted index', 'text', ['overflow', 'occupancy', 'consecutive', 'discharge'].map((t) => `${t.padEnd(10)} → ${(bm25.postings.get(t) ?? []).map((q) => q.id).join(', ') || '–'}`).join('\n'), 'computed') },
       { phase: 'ahead', title: 'Generate synthetic occupancy', edge: 'gen-data', moves: 'synthetic daily rows', caption: 'A seeded generator writes four weeks of daily occupancy with weekday patterns and noise. No real patient data is used.', payload: payload('Generator run', 'json', json({ seed: 404, ward: WARD.name, days: 28, rows: history.slice(0, 3) }), 'synthetic') },
     ],
   };
@@ -154,7 +156,9 @@ export default function buildAgent(): Architecture {
   return {
     id: 'agent',
     title: 'Agent workflow with retrieval, forecast and human approval (from the README)',
-    short: 'Agent workflow (from README)',
+    short: 'AI agent workflow',
+    name: 'Staffing helper',
+    plain: AGENT_SUMMARY,
     summary: 'A decision-support workflow derived from the repository README: retrieve policy, forecast capacity for seven days, draft a recommendation, verify its citations, and require a person to approve before anything is recorded.',
     setting: 'Hospital operations on synthetic data. Ward, policies, people and numbers are fictional.',
     stack: ['React', 'FastAPI', 'Workflow graph (LangGraph)', 'Policy retrieval (BM25)', 'SQLite', 'Language model (simulated)', 'Audit history'],
@@ -166,8 +170,8 @@ export default function buildAgent(): Architecture {
       'This architecture is deliberately smaller than the other two.',
     ],
     size: { w: 1280, h: 620 },
-    zones, nodes, edges,
-    scenarios: [ok, failure, prep, audit],
+    zones: zones.map((z) => ({ ...z, plain: AGENT_ZONES[z.id] })), nodes, edges,
+    scenarios: withPlain([ok, failure, prep, audit], AGENT_NAMES, AGENT_STEPS),
     data: {},
     defaultScenario: 'recommend',
   };

@@ -4,7 +4,9 @@ import { CONCEPTS, embed } from '../sim/embed';
 import { assembleContext, buildEngine, checkClaim, chunkHash, RAG_CONFIG, retrieve, type RagEngine } from '../sim/rag';
 import { chunkWords, tokenize, words } from '../sim/text';
 import { f, json, payload, table, zone } from './helpers';
+import { withPlain } from './plain';
 import { DEFAULT_QUERY, ragLessons } from './ragLessons';
+import { RAG_LAYERS, RAG_NAMES, RAG_STEPS, RAG_SUMMARY, RAG_ZONES } from './ragPlain';
 
 export interface RagData {
   engine: RagEngine;
@@ -26,7 +28,7 @@ export default function buildRag(): Architecture<RagData> {
     { text: 'Keys expire after 90 days, so rotate before then.', cite: 2 },
   ];
 
-  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases']): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id] });
+  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases']): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id], layers: RAG_LAYERS[id] });
 
   const nodes: NodeDef[] = [
     mk('docs', 'Docs repository', 'Markdown in Git', 'source', 'z-src', 180, 105, ['ahead', 'background']),
@@ -78,10 +80,10 @@ export default function buildRag(): Architecture<RagData> {
   ];
 
   const scenarios = [
-    buildIndexScenario(engine),
     buildAskScenario(engine, claims),
     buildNoEvidenceScenario(engine),
     buildExpiredTokenScenario(),
+    buildIndexScenario(engine),
     buildOpsScenario(engine, claims),
   ];
 
@@ -89,6 +91,8 @@ export default function buildRag(): Architecture<RagData> {
     id: 'rag',
     title: 'Retrieval-augmented generation (RAG) with citations',
     short: 'RAG with citations',
+    name: 'Answers from documents',
+    plain: RAG_SUMMARY,
     summary:
       'A support assistant for the fictional Kestrel API. Documentation is split into chunks and indexed twice, by meaning and by exact words. Each question retrieves evidence from both indexes, a language model drafts an answer from that evidence, and the application verifies every citation before replying.',
     setting: 'Kestrel is a fictional payments-style API. The four documents, their text, versions and every question are invented.',
@@ -102,10 +106,10 @@ export default function buildRag(): Architecture<RagData> {
       'The evidence gate thresholds (BM25 ≥ 2.0 or cosine ≥ 0.45) and the 70% citation support threshold are choices made for this demo.',
     ],
     size: { w: 1280, h: 830 },
-    zones,
+    zones: zones.map((z) => ({ ...z, plain: RAG_ZONES[z.id] })),
     nodes,
     edges,
-    scenarios,
+    scenarios: withPlain(scenarios, RAG_NAMES, RAG_STEPS),
     data: {
       engine,
       defaultQuery: DEFAULT_QUERY,
@@ -201,7 +205,7 @@ function buildNoEvidenceScenario(e: RagEngine): Scenario {
   const steps: Step[] = [
     { ...base[0], payload: payload('HTTP request (synthetic)', 'http', `POST /v1/ask HTTP/1.1\nAuthorization: Bearer eyJhbGciOi…(truncated)\nContent-Type: application/json\n\n${json({ question: q })}`, 'synthetic') },
     { ...base[1], payload: payload('Admitted request', 'json', json({ request_id: 'req_b3a771', account: 'acct_204', question: q }), 'simulated') },
-    { phase: 'request', title: 'Orchestrator analyses the question', focus: ['orch'], caption: 'Notice what the analysis finds: only one of the five terms is a word the demo embedder knows, and it is a brand name that appears in every document.', payload: payload('Question analysis', 'text', `tokens: ${[...new Set(r.bm25.length ? r.bm25[0].terms.map((t) => t.term) : ['kestrel', 'offer', 'sla', 'uptime'])].join(', ')}\n\nconcept vector: ${qe.matched.length ? 'present' : 'all zeros: no known concept words'}`, 'computed') },
+    { phase: 'request', title: 'Orchestrator analyses the question', focus: ['orch'], caption: 'The demo embedder knows none of the four terms, so the concept vector is all zeros. “kestrel” can still match in the keyword index, but it is the product name and appears in most chunks.', payload: payload('Question analysis', 'text', `tokens: ${[...new Set(r.bm25.length ? r.bm25[0].terms.map((t) => t.term) : ['kestrel', 'offer', 'sla', 'uptime'])].join(', ')}\n\nconcept vector: ${qe.matched.length ? 'present' : 'all zeros: no known concept words'}`, 'computed') },
     { ...base[3], payload: payload('Search plan', 'json', json({ request_id: 'req_b3a771', terms: ['kestrel', 'offer', 'sla', 'uptime'], embed_model: 'demo-concept-8d@1', top_n: RAG_CONFIG.topN, index_version: 'v42' }), 'computed') },
     { ...base[4], payload: payload('Index lookup', 'json', json({ index_version: 'v42', terms: ['kestrel', 'offer', 'sla', 'uptime'].map((t) => ({ term: t, df: e.bm25.df.get(t) ?? 0 })) }), 'computed') },
     { phase: 'request', title: 'BM25 results come back: weak', edge: 'retriever-keyword', reverse: true, moves: 'BM25 hits', caption: 'Only “kestrel” matches, and it appears in most chunks, so it carries almost no information. The best score is far below a confident match.', payload: payload('BM25 ranking', 'table', table(['rank', 'chunk', 'bm25'], r.bm25.map((h, i) => [i + 1, h.id, f(h.score)])), 'computed') },
@@ -253,7 +257,7 @@ function buildOpsScenario(e: RagEngine, claims: { text: string; cite: number }[]
     { phase: 'ops', title: 'Open the trace for the failing case', edge: 'trace-evals', reverse: true, moves: 'trace id lookup', caption: 'The failing case links to its trace. The operator reads which versions and chunks produced the answer.', payload: payload('Trace req_8f21c9 (simulated)', 'json', json({ index_version: 'v42', embed_model: 'demo-concept-8d@1', prompt_version: 'p7', retrieved: ['api-keys#c2', 'api-keys#c1', 'api-keys#c3'], answer: claims[0].text, citations_verified: true, spans_ms: { gateway: 7, bm25: 4, vector: 9, llm: 812, validate: 9 }, total_ms: 847 }), 'simulated') },
     { phase: 'ops', title: 'Inspect what retrieval returned', focus: ['retriever', 'keyword', 'vector'], caption: 'Retrieval looks healthy: the right chunk ranked first in both searches and the citation check passed. So the answer is faithful to what was indexed. The question is whether the index is current.', payload: payload('Retrieved chunk api-keys#c2', 'text', `fingerprint ${chunkHash(stale)} (indexed at v42, 2026-02-26)\n\n…${stale.text.split(' ').slice(10, 36).join(' ')}…`, 'computed') },
     { phase: 'ops', title: 'Compare with the source of truth', focus: ['docs'], caption: 'The repository head is newer than the commit the index was built from. The sentence the model quoted has since changed.', payload: payload('Index vs repository', 'table', table(['', 'commit', 'date', 'grace period'], [['index v42', '7c1e5a2', '2026-02-11', '24 hour'], ['repo HEAD', EDITED_KEYS_SENTENCE.commit, EDITED_KEYS_SENTENCE.date, '48 hour']]), 'synthetic') },
-    { phase: 'ops', title: 'Find why the update never arrived', focus: ['trace'], caption: 'The operator searches pipeline logs for that commit and finds the webhook delivery failed; the nightly job also failed. Root cause: the embedding quota was exhausted, and nothing alerted.', payload: payload('Pipeline logs (simulated)', 'log', `2026-03-02T09:14:07Z webhook delivery=5d1c commit=${EDITED_KEYS_SENTENCE.commit} status=received\n2026-03-02T09:14:09Z embed job=ix-831 chunks=1 error=EMBED_QUOTA_EXCEEDED\n2026-03-02T09:14:09Z index-build job=ix-831 status=failed publish=skipped\n2026-03-03T02:10:00Z nightly job=ix-832 error=EMBED_QUOTA_EXCEEDED\n2026-03-03T02:10:00Z alert=none (rule index-build-failed not configured)`, 'simulated') },
+    { phase: 'ops', title: 'Find why the update never arrived', focus: ['trace'], caption: 'The operator searches the pipeline logs for that commit. The webhook arrived, but the index build it started failed, and so did the nightly job. Root cause: the embedding quota was exhausted, and nothing alerted.', payload: payload('Pipeline logs (simulated)', 'log', `2026-03-02T09:14:07Z webhook delivery=5d1c commit=${EDITED_KEYS_SENTENCE.commit} status=received\n2026-03-02T09:14:09Z embed job=ix-831 chunks=1 error=EMBED_QUOTA_EXCEEDED\n2026-03-02T09:14:09Z index-build job=ix-831 status=failed publish=skipped\n2026-03-03T02:10:00Z nightly job=ix-832 error=EMBED_QUOTA_EXCEEDED\n2026-03-03T02:10:00Z alert=none (rule index-build-failed not configured)`, 'simulated') },
     { phase: 'background', title: 'Fix: re-index the changed file', edge: 'docs-validate', moves: 'changed file (replay)', caption: 'After raising the quota, the operator replays the webhook. Only the changed chunk is re-embedded and index v43 is published.', payload: payload('Replay result (simulated)', 'log', `2026-03-03T10:02:31Z replay commit=${EDITED_KEYS_SENTENCE.commit}\n2026-03-03T10:02:33Z re-embedded=1 reused=${e.chunks.length - 1}\n2026-03-03T10:02:34Z published index=v43`, 'simulated') },
     { phase: 'ops', title: 'Verify, and prevent a repeat', focus: ['evals'], caption: 'The failing case now passes on v43. The operator adds an alert for failed index builds and an eval that fails when the index is older than the repository head.', payload: payload('Eval run after fix (simulated)', 'table', table(['case', 'correct vs HEAD', 'index'], [['q-017 grace period', 'pass', 'v43']]) + '\n\nnew alert: index-build-failed (page on-call)\nnew eval: index_commit == repo_head_commit', 'simulated') },
   ];

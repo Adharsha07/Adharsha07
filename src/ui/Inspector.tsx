@@ -108,7 +108,8 @@ export function Overview({ arch, onSelect }: { arch: Architecture; onSelect: Sel
   return (
     <div className="panel-body about">
       <section>
-        <h2>{arch.title}</h2>
+        <h2>{arch.name ?? arch.title}</h2>
+        {arch.name && <TechChip text={arch.title} />}
         {arch.plain ? <Both plain={arch.plain} tech={arch.summary} /> : <p>{arch.summary}</p>}
         <p className="muted small"><b>Setting:</b> {arch.setting}</p>
       </section>
@@ -120,14 +121,16 @@ export function Overview({ arch, onSelect }: { arch: Architecture; onSelect: Sel
       <section>
         <h3>When things run</h3>
         <div className="flows">
-          {PHASES.map((p) => {
+          {PHASES.filter((p) => arch.nodes.some((n) => n.phases.includes(p))).map((p) => {
             const edges = arch.edges.filter((e) => e.phase === p);
-            if (!edges.length) return null;
             return (
               <details key={p} className={`flow-group phase-${p}`}>
                 <summary><PhaseBadge p={p} /> <span>{PHASE_META[p].plain}</span></summary>
                 <p className="small muted">Technical: {PHASE_META[p].blurb}</p>
-                <ul>{edges.map((e) => <li key={e.id}>{name(e.from)} → {name(e.to)}: <span className="muted">{e.label}</span></li>)}</ul>
+                <ul>
+                  {edges.map((e) => <li key={e.id}>{name(e.from)} → {name(e.to)}: <span className="muted">{e.label}</span></li>)}
+                  {!edges.length && arch.nodes.filter((n) => n.phases.includes(p)).map((n) => <li key={n.id}>{name(n.id)}</li>)}
+                </ul>
               </details>
             );
           })}

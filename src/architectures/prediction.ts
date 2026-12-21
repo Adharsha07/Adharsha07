@@ -3,7 +3,9 @@ import { HISTORY, RECENT_BROKEN, type RawOrder } from '../data/orders';
 import { FEATURES, type FeatureName } from '../sim/ml';
 import { DECISION_TEXT, GATE, RECALL_TARGET, SPLIT, buildPredictionEngine, score, validateRaw, type PredictionEngine } from '../sim/predictionEngine';
 import { f, json, payload, pct, table, zone } from './helpers';
+import { withPlain } from './plain';
 import { predictionLessons } from './predictionLessons';
+import { PREDICTION_LAYERS, PREDICTION_NAMES, PREDICTION_STEPS, PREDICTION_SUMMARY, PREDICTION_ZONES } from './predictionPlain';
 
 export interface PredictionData {
   engine: PredictionEngine;
@@ -18,7 +20,7 @@ export default function buildPrediction(): Architecture<PredictionData> {
   const E = buildPredictionEngine();
   const L = predictionLessons(E);
 
-  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases']): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id] });
+  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases']): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id], layers: PREDICTION_LAYERS[id] });
   const nodes: NodeDef[] = [
     mk('sources', 'Orders & weather', 'orders DB · weather feed', 'source', 'z-src', 100, 105, ['ahead', 'background']),
     mk('validate', 'Validate & clean', 'schema · ranges · units', 'process', 'z-pipe', 310, 105, ['ahead', 'background']),
@@ -66,10 +68,10 @@ export default function buildPrediction(): Architecture<PredictionData> {
   ];
 
   const scenarios = [
-    trainScenario(E),
     predictScenario(E, 'predict', 'Predict a delivery', 'success', RECORD_OK),
     predictScenario(E, 'uncertain', 'Uncertain prediction', 'ambiguous', RECORD_UNSURE),
     invalidScenario(),
+    trainScenario(E),
     opsScenario(E),
   ];
 
@@ -77,6 +79,8 @@ export default function buildPrediction(): Architecture<PredictionData> {
     id: 'prediction',
     title: 'Prediction service: train, evaluate, deploy, serve',
     short: 'Prediction service',
+    name: 'Late-delivery predictor',
+    plain: PREDICTION_SUMMARY,
     summary:
       'A late-delivery predictor for the fictional Tern Delivery. Historical orders are cleaned, turned into features, split by time, used to train and evaluate models, and the winner is registered and deployed. Each new order is validated, transformed and scored, and the answer comes back with an uncertainty band and a decision that depends on a threshold.',
     setting: 'Tern Delivery is fictional. All 1,200 orders are generated from a known random process with a fixed seed, so the models genuinely learn from them and every run is repeatable.',
@@ -89,10 +93,10 @@ export default function buildPrediction(): Architecture<PredictionData> {
       'The “broken” week (missing courier_load) is a deliberately injected fault to demonstrate monitoring; it is not a claim about any real system.',
     ],
     size: { w: 1300, h: 830 },
-    zones,
+    zones: zones.map((z) => ({ ...z, plain: PREDICTION_ZONES[z.id] })),
     nodes,
     edges,
-    scenarios,
+    scenarios: withPlain(scenarios, PREDICTION_NAMES, PREDICTION_STEPS),
     data: {
       engine: E,
       records: [

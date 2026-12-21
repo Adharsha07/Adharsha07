@@ -29,9 +29,9 @@ interface Props {
 const GLIDE_MS = 520;
 
 const PHASES: Phase[] = ['ahead', 'request', 'background', 'ops'];
-/** With segments, a band says its trust level in plain words as well. */
+/** Trust levels in plain words and as the technical term; a narrow band has room for the term only. */
 const TRUST_BOTH = { public: 'unchecked (untrusted)', restricted: 'private (restricted)', external: 'outside (external)', internal: '' } as const;
-const TRUST_SUFFIX = { public: 'UNTRUSTED', restricted: 'RESTRICTED DATA', external: 'EXTERNAL', internal: '' } as const;
+const TRUST_TERM = { public: 'untrusted', restricted: 'restricted', external: 'external', internal: '' } as const;
 
 function NodeShape({ n }: { n: NodeDef }) {
   const { w, h } = nodeSize(n);
@@ -100,15 +100,20 @@ function partOf(arch: Architecture, ids: string[]): Rect {
   };
 }
 
+/** The name of a band: plain, then the technical name and trust level as far as there is room. `n` is its segment. */
 function BandLabel({ z, n }: { z: Zone; n: number }) {
-  const small = [z.label, TRUST_BOTH[z.trust]].filter(Boolean).join(' · ');
+  const left = n ? 33 : 14;
+  const plain = z.plain ?? z.label;
+  const name = z.plain ? z.label : '';
+  const room = z.w - left - 8 - plain.length * 6.8;
+  const small = [[name, TRUST_BOTH[z.trust]], [name, TRUST_TERM[z.trust]], [name]].map((t) => t.filter(Boolean).join(' · ')).find((t) => t.length * 5.2 <= room);
   return (
-    <g className="band-label" aria-hidden="true" transform={`translate(${z.x + 18} ${z.y + 16})`}>
-      <circle r="9.5" />
-      <text className="band-n" textAnchor="middle" y="4">{n}</text>
-      <text className={`band-text trust-${z.trust}`} x="15" y="4">
-        <tspan className="band-plain">{z.plain ?? z.label}</tspan>
-        <tspan className="band-tech" dx="5">{z.plain ? small : TRUST_BOTH[z.trust]}</tspan>
+    <g className="band-label" aria-hidden="true" transform={`translate(${z.x} ${z.y + 16})`}>
+      {n > 0 && <circle cx="18" r="9.5" />}
+      {n > 0 && <text className="band-n" textAnchor="middle" x="18" y="4">{n}</text>}
+      <text className={`band-text trust-${z.trust}`} x={left} y="4">
+        <tspan className="band-plain">{plain}</tspan>
+        <tspan className="band-tech" dx="5">{small}</tspan>
       </text>
     </g>
   );
@@ -277,12 +282,8 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
         })}
 
         {/* zone names sit above the connections, with a halo, so a line that enters a narrow zone never runs through its name */}
-        {arch.zones.map((z) => arch.segments ? (
+        {arch.zones.map((z) => (
           <g key={`${z.id}-label`} className={zoneIn(z) ? '' : 'faded-band'}><BandLabel z={z} n={bandNo(z)} /></g>
-        ) : (
-          <text key={`${z.id}-label`} x={z.x + 14} y={z.y + 18} className={`zone-label trust-${z.trust}`} aria-hidden="true">
-            {z.label.toUpperCase()}{z.trust === 'internal' ? '' : ` · ${TRUST_SUFFIX[z.trust]}`}
-          </text>
         ))}
 
         {/* branch words such as Yes / No; the active connection shows its own label instead */}
@@ -386,7 +387,7 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
                 ))}
               </g>
               {tool && (
-                <g className="tool-badge" transform={`translate(${nodeSize(n).w / 2 - (n.kind === 'decision' ? DECISION_CUT : 10) - 27} ${nodeSize(n).h / 2 + 4})`} aria-hidden="true">
+                <g className="tool-badge" transform={`translate(${nodeSize(n).w / 2 - (n.kind === 'decision' ? DECISION_CUT : 10) - 27} ${nodeSize(n).h / 2 + (n.kind === 'store' ? 8 : 4)})`} aria-hidden="true">
                   <rect x={-27} y={-8.5} width={54} height={17} rx={8.5} />
                   <text textAnchor="middle" y={3.8}>Try it</text>
                 </g>

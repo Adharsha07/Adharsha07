@@ -17,7 +17,7 @@ export type Trust = 'public' | 'internal' | 'restricted' | 'external';
 export interface Zone {
   id: string;
   label: string;
-  /** Plain name of the band, shown bold on the map when the architecture has segments; `label` follows it. */
+  /** Plain name of the band, shown bold on the map; `label` follows it as the technical name. */
   plain?: string;
   trust: Trust;
   /** Rectangle in diagram units. */

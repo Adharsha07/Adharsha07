@@ -16,9 +16,6 @@ import { healthLessons } from './healthcareLessons';
 import { healthcarePipelines } from './healthcareStages';
 import { NODE_LAYERS, STAGE_LAYERS } from './healthcareLayers';
 
-/** The inspector shows about 44 monospaced characters without scrolling, so payload tables wrap to that width. */
-const grid = (head: string[], rows: (string | number)[][]) => table(head, rows, { width: 44 });
-
 /** Plain names of the wide bands. The small single-box bands keep their technical name only: the box says the rest. */
 const BAND_NAMES: Record<string, string> = {
   'z-staff': 'People ask', 'z-door': 'Front door', 'z-route': 'Router', 'z-mod': 'The work', 'z-safe': 'Safety checks', 'z-eval': 'Marking the AI',
@@ -194,7 +191,7 @@ export default function buildHealthcare(): Architecture {
       caption: red.findings.length
         ? `The guard finds ${red.findings.length} identifier${red.findings.length > 1 ? 's' : ''} and replaces ${red.findings.length > 1 ? 'them' : 'it'} with placeholders. The originals stay in a vault in the restricted zone; nothing after this step, including the language model, sees them.`
         : 'The guard verifies the user, resolves the role and its permissions, and scans the text. No identifiers are found, so the text passes unchanged.',
-      payload: comp('Security checks', 'table', grid(['check', 'result'], rows)),
+      payload: comp('Security checks', 'table', table(['check', 'result'], rows)),
     };
   };
 
@@ -213,7 +210,7 @@ export default function buildHealthcare(): Architecture {
     return {
       phase: 'request', title: 'Identify the intent', focus: ['route'], ms: 6,
       caption: `The router scores the question against the cue words of each capability. ${MODULE[rt.decision as ModuleId].short} scores ${top[0].score}, ahead of the runner-up by ${rt.margin}: a clear winner. The role is allowed to use it.`,
-      payload: comp('Intent scores and role check', 'table', `${grid(['intent', 'score', 'cues found'], top.map((s) => [s.intent, s.score, s.cues.map((c) => c.cue).join(', ') || '–']))}\n\nrule: score ≥ ${ROUTE_RULES.minScore} and lead ≥ ${ROUTE_RULES.margin}  →  ${rt.decision}\nrole check: ${role} → ${rt.decision}: ${auth.level} (${auth.note})`),
+      payload: comp('Intent scores and role check', 'table', `${table(['intent', 'score', 'cues found'], top.map((s) => [s.intent, s.score, s.cues.map((c) => c.cue).join(', ') || '–']))}\n\nrule: score ≥ ${ROUTE_RULES.minScore} and lead ≥ ${ROUTE_RULES.margin}  →  ${rt.decision}\nrole check: ${role} → ${rt.decision}: ${auth.level} (${auth.note})`),
     };
   };
 
@@ -232,9 +229,9 @@ export default function buildHealthcare(): Architecture {
   const tail = (o: { rid: string; role: Role; module: ModuleId; seq: number; checks: [string, string][]; valCaption: string; review: ReviewInput; reviewCaption: string; human?: { caption: string; decision: object }; final: Payload; finalCaption: string; outcome: string }): Step[] => {
     const rev = needsReview(o.review);
     const steps: Step[] = [
-      { phase: 'request', title: 'Validate the output', focus: ['val'], ms: 8, caption: o.valCaption, payload: comp('Output checks', 'table', grid(['check', 'result'], o.checks)) },
+      { phase: 'request', title: 'Validate the output', focus: ['val'], ms: 8, caption: o.valCaption, payload: comp('Output checks', 'table', table(['check', 'result'], o.checks)) },
       { phase: 'request', title: 'Ask whether a person must review', edge: 'val-check', moves: 'checked output', caption: 'Only an output that passed every check reaches the review rule.', payload: sim('Checked output', 'json', json({ request_id: o.rid, validation: 'passed', output_ref: `out://${o.rid}` })) },
-      { phase: 'request', title: 'Apply the review rules', focus: ['check'], ms: 1, caption: o.reviewCaption, payload: comp('Review rules', 'table', grid(['rule', 'applies?'], [...rev.rules.map((r): [string, string] => [r.label, r.applies ? (r.detail ? `yes (${r.detail})` : 'yes') : 'no']), ['person must review', rev.required ? 'YES' : 'no']])) },
+      { phase: 'request', title: 'Apply the review rules', focus: ['check'], ms: 1, caption: o.reviewCaption, payload: comp('Review rules', 'table', table(['rule', 'applies?'], [...rev.rules.map((r): [string, string] => [r.label, r.applies ? (r.detail ? `yes (${r.detail})` : 'yes') : 'no']), ['person must review', rev.required ? 'YES' : 'no']])) },
     ];
     if (rev.required && o.human) {
       steps.push(
@@ -275,7 +272,7 @@ export default function buildHealthcare(): Architecture {
   const prompt = (q: string, hits: PolicyHit[]) => `SYSTEM: Answer only from the numbered sources. Cite every claim as [n].\nIf the sources do not answer, say so. Never output identifiers.\n${numbered(hits)}\nQUESTION: ${q}`;
   const retrievalSteps = (q: string, hits: PolicyHit[], ranked: PolicyHit[]): Step[] => [
     { phase: 'request', title: 'Query the policy store', edge: 'knowledge-chroma', moves: 'question', caption: 'The question goes to the vector store that was filled ahead of time with approved policy passages.', payload: sim('Query', 'json', json({ collection: 'clinical_policies', query_text: q, n_results: 3, where: { status: 'effective' } })) },
-    { phase: 'request', title: 'Rank passages by similarity', focus: ['chroma'], ms: 18, caption: 'The question and every passage are turned into vectors and compared. Only passages above the similarity floor are kept; the rest would add noise.', payload: comp('Similarity ranking (illustrative embeddings)', 'table', grid(['rank', 'passage', 'policy', 'version', 'cosine', 'kept'], ranked.map((h, i) => [i + 1, h.passage.id, h.passage.title, h.passage.version, f(h.score), h.score >= POLICY_SEARCH.floor ? 'yes' : 'no']))) },
+    { phase: 'request', title: 'Rank passages by similarity', focus: ['chroma'], ms: 18, caption: 'The question and every passage are turned into vectors and compared. Only passages above the similarity floor are kept; the rest would add noise.', payload: comp('Similarity ranking (illustrative embeddings)', 'table', table(['rank', 'passage', 'policy', 'version', 'cosine', 'kept'], ranked.map((h, i) => [i + 1, h.passage.id, h.passage.title, h.passage.version, f(h.score), h.score >= POLICY_SEARCH.floor ? 'yes' : 'no']))) },
     { phase: 'request', title: 'Send passages and question to the model', edge: 'chroma-llm', moves: 'numbered passages + question', caption: 'The prompt carries the numbered passages with their versions and an instruction to answer only from them. This connection leaves the hospital network, so it carries policy text and a redacted question, nothing else.', payload: syn('Prompt', 'text', prompt(q, hits)) },
   ];
 
@@ -303,7 +300,7 @@ export default function buildHealthcare(): Architecture {
   const plan = planMetricQuery(anQ);
   const lint = lintSql(plan.sql);
   const rates = governedRates();
-  const rateTable = grid(['department', 'admissions', 'readmissions', 'rate %'], rates.map((r) => [r.department, r.suppressed ? `<${MIN_CELL}` : r.admissions!, r.suppressed ? `<${MIN_CELL}` : r.readmissions!, r.suppressed ? 'hidden' : f(r.rate!, 1)]));
+  const rateTable = table(['department', 'admissions', 'readmissions', 'rate %'], rates.map((r) => [r.department, r.suppressed ? `<${MIN_CELL}` : r.admissions!, r.suppressed ? `<${MIN_CELL}` : r.readmissions!, r.suppressed ? 'hidden' : f(r.rate!, 1)]));
   const shown = rates.filter((r) => !r.suppressed).sort((a, b) => b.rate! - a.rate!);
   const narrative = `${shown[0].department} had the highest 30-day readmission rate in the first quarter of 2026 at ${f(shown[0].rate!, 1)}%, followed by ${shown[1].department} at ${f(shown[1].rate!, 1)}%. ${shown[shown.length - 1].department} was lowest at ${f(shown[shown.length - 1].rate!, 1)}%. One unit is not shown because it had fewer than ${MIN_CELL} patients.`;
   const anEvidence = [rateTable, 'readmission_rate_30d 2026-Q1', String(MIN_CELL)];
@@ -314,7 +311,7 @@ export default function buildHealthcare(): Architecture {
     params: { role: 'manager', text: anQ },
     steps: [
       ...front('manager', anQ, anRid), secAllow('manager', anQ), ...toRoute('manager', anQ, anRid), routeStep('manager', anQ), toModule('analytics', anQ),
-      { phase: 'request', title: 'Map to a governed metric and lint the query', focus: ['analytics'], ms: 9, caption: 'The question becomes a defined metric, dimension and period, never free-form SQL. A linter then checks the generated query before it can reach the warehouse.', payload: comp('Plan and lint', 'text', `metric: ${plan.metric}\ndimension: ${plan.dimension}\nperiod: ${plan.period}\n\n${grid(['lint rule', 'result'], lint.checks.map((c) => [c.name, c.ok ? 'pass' : 'FAIL']))}`) },
+      { phase: 'request', title: 'Map to a governed metric and lint the query', focus: ['analytics'], ms: 9, caption: 'The question becomes a defined metric, dimension and period, never free-form SQL. A linter then checks the generated query before it can reach the warehouse.', payload: comp('Plan and lint', 'text', `metric: ${plan.metric}\ndimension: ${plan.dimension}\nperiod: ${plan.period}\n\n${table(['lint rule', 'result'], lint.checks.map((c) => [c.name, c.ok ? 'pass' : 'FAIL']))}`) },
       { phase: 'request', title: 'Send the read-only query', edge: 'analytics-warehouse', moves: 'SELECT … LIMIT 50', caption: 'The query reads an approved, de-identified view. The service account cannot read anything else.', payload: syn('Query', 'code', plan.sql) },
       { phase: 'request', title: 'Run it and hide small groups', focus: ['warehouse'], ms: 410, caption: `The warehouse returns counts per department. Any group with fewer than ${MIN_CELL} patients is hidden before the result leaves the governed layer, so a figure cannot point to one person.`, payload: comp('Result with small-cell suppression', 'table', rateTable) },
       { phase: 'request', title: 'Send the table to the model', edge: 'warehouse-llm', moves: 'aggregated rows', caption: 'Only aggregated rows leave for the language model. It writes the explanation; it does not compute anything.', payload: syn('Prompt', 'text', `SYSTEM: Describe the table below in two or three sentences. Use only numbers from it.\nDo not name any group that is marked hidden.\n\n${rateTable}\n\nQUESTION: ${anQ}`) },
@@ -337,7 +334,7 @@ export default function buildHealthcare(): Architecture {
   const hist = arrivalsHistory();
   const week = forecastWeek(hist);
   const bt = backtest(hist);
-  const fcTable = grid(['day', 'forecast', '80% interval', 'last four same weekdays'], week.map((d) => [`${d.weekday} ${d.date.slice(5)}`, d.mean, `${d.lo} – ${d.hi}`, d.basis.join(', ')]));
+  const fcTable = table(['day', 'forecast', '80% interval', 'last four same weekdays'], week.map((d) => [`${d.weekday} ${d.date.slice(5)}`, d.mean, `${d.lo} – ${d.hi}`, d.basis.join(', ')]));
   const lastWeekMean = hist.slice(-7).reduce((s, d) => s + d.arrivals, 0) / 7;
 
   const forecast: Scenario = {
@@ -365,7 +362,7 @@ export default function buildHealthcare(): Architecture {
   const docRed = redactPhi(docQ);
   const ex = extractLetter(DISCHARGE_LETTER);
   const lowest = ex.fields.find((x) => x.confidence === ex.minConfidence)!;
-  const fieldTable = grid(['kind', 'value', 'span', 'confidence'], ex.fields.map((x) => [x.kind, x.value, `${x.start}–${x.end}`, f(x.confidence)]));
+  const fieldTable = table(['kind', 'value', 'span', 'confidence'], ex.fields.map((x) => [x.kind, x.value, `${x.start}–${x.end}`, f(x.confidence)]));
   const spansOk = ex.fields.filter((x) => DISCHARGE_LETTER.slice(x.start, x.end) === x.value).length;
   const dxs = ex.fields.filter((x) => x.kind === 'diagnosis').map((x) => x.value);
   const meds = ex.fields.filter((x) => x.kind === 'medication').map((x) => x.value);
@@ -377,7 +374,7 @@ export default function buildHealthcare(): Architecture {
     params: { role: 'doctor', text: docQ },
     steps: [
       ...front('doctor', docQ, docRid), secAllow('doctor', docQ), ...toRoute('doctor', docQ, docRid), routeStep('doctor', docQ), toModule('documents', docQ),
-      { phase: 'request', title: 'Resolve the placeholders and fetch the letter', focus: ['documents'], ms: 35, caption: 'Inside the restricted zone the module looks up the placeholders in the vault, checks that the doctor has a treating relationship with the patient, and fetches the latest discharge letter through a read-only record API.', payload: comp('Lookup', 'table', grid(['step', 'result'], [['[NAME_1] / [MRN_1] from the vault', 'patient found'], [`${WHO.doctor.id} has a treating relationship`, 'yes (Respiratory)'], ['latest discharge letter', 'letter dated 2026-03-04'], ['access logged', 'yes']])) },
+      { phase: 'request', title: 'Resolve the placeholders and fetch the letter', focus: ['documents'], ms: 35, caption: 'Inside the restricted zone the module looks up the placeholders in the vault, checks that the doctor has a treating relationship with the patient, and fetches the latest discharge letter through a read-only record API.', payload: comp('Lookup', 'table', table(['step', 'result'], [['[NAME_1] / [MRN_1] from the vault', 'patient found'], [`${WHO.doctor.id} has a treating relationship`, 'yes (Respiratory)'], ['latest discharge letter', 'letter dated 2026-03-04'], ['access logged', 'yes']])) },
       { phase: 'request', title: 'Send the letter to the model server', edge: 'documents-hf', moves: 'document text', caption: 'The letter still contains identifiers, so it goes only to a model server inside the private network, never to an external service.', payload: syn('Document text (synthetic)', 'text', DISCHARGE_LETTER) },
       { phase: 'request', title: 'Extract fields with their positions', focus: ['hf'], ms: 640, caption: `The model tags diagnoses, medicines and follow-up and returns each with its exact position in the letter and a confidence. Simulated here by a transparent rule. One field is weak: ${lowest.value} has no frequency.`, payload: sim('Extracted fields', 'table', fieldTable) },
       { phase: 'request', title: 'Send the fields to validation', edge: 'hf-val', moves: 'fields + spans + confidence', caption: 'Only the extracted fields and their positions leave the model server. No generative model is involved, so nothing can be invented.', payload: sim('Extraction', 'json', json(ex.fields.map((x) => ({ kind: x.kind, value: x.value, span: [x.start, x.end], confidence: x.confidence })))) },
@@ -402,7 +399,7 @@ export default function buildHealthcare(): Architecture {
   const draft2: DischargePlan = { ...draft1, followUpDays: 7 };
   const v1 = validatePlan(draft1, facts);
   const v2 = validatePlan(draft2, facts);
-  const ruleTable = (v: typeof v1) => grid(['rule', 'policy', 'result'], v.map((c) => [c.name, c.policy, c.ok ? `pass (${c.detail})` : `FAIL (${c.detail})`]));
+  const ruleTable = (v: typeof v1) => table(['rule', 'policy', 'result'], v.map((c) => [c.name, c.policy, c.ok ? `pass (${c.detail})` : `FAIL (${c.detail})`]));
   const failed = v1.find((c) => !c.ok)!;
   const planJson = (p: DischargePlan) => ({ tasks: [{ do: 'pharmacist review of medicines', policy: 'P-MED-11', due: 'before discharge' }, { do: `book follow-up appointment within ${p.followUpDays} days`, policy: 'P-DIS-02' }, { do: `send discharge summary to the family doctor within ${p.summaryToDoctorHours} hours`, policy: 'P-DIS-02' }, { do: `complete checklist: ${p.checklist.join(', ')}`, policy: 'P-DIS-02' }] });
 
@@ -412,7 +409,7 @@ export default function buildHealthcare(): Architecture {
     steps: [
       ...front('nurse', wfQ, wfRid), secAllow('nurse', wfQ), ...toRoute('nurse', wfQ, wfRid), routeStep('nurse', wfQ), toModule('workflow', wfQ),
       { phase: 'request', title: 'Hand the task to the agents', edge: 'workflow-agents', moves: 'task + limits', caption: 'The module describes the task and the limits: tools are read-only and the result is a proposal, never an action.', payload: sim('Task', 'json', json({ task: 'discharge_plan', bed: BED12.bed, ward: BED12.ward, tools: ['read_ward_facts', 'search_policies'], mode: 'propose_only' })) },
-      { phase: 'request', title: 'Retrieval agent: read only what the task needs', focus: ['agents'], ms: 60, caption: 'The retrieval agent reads the facts the plan depends on, with no name or record number, and the policy passages that apply.', payload: comp('Facts and policies', 'text', `facts: ${json({ regular_medicines: facts.regularMedicines, readmission_risk: facts.readmissionRisk, transport: BED12.transport, planned_discharge: BED12.plannedDischarge })}\n\n${grid(['passage', 'policy', 'cosine'], wfSearch.hits.map((h) => [h.passage.id, h.passage.title, f(h.score)]))}`) },
+      { phase: 'request', title: 'Retrieval agent: read only what the task needs', focus: ['agents'], ms: 60, caption: 'The retrieval agent reads the facts the plan depends on, with no name or record number, and the policy passages that apply.', payload: comp('Facts and policies', 'text', `facts: ${json({ regular_medicines: facts.regularMedicines, readmission_risk: facts.readmissionRisk, transport: BED12.transport, planned_discharge: BED12.plannedDischarge })}\n\n${table(['passage', 'policy', 'cosine'], wfSearch.hits.map((h) => [h.passage.id, h.passage.title, f(h.score)]))}`) },
       { phase: 'request', title: 'Reasoning agent: ask the model for a plan', edge: 'agents-llm', moves: 'facts + policies + task', caption: 'The prompt has the facts and the policy passages. It contains no identifiers.', payload: syn('Prompt', 'text', `SYSTEM: Propose a discharge plan as a list of tasks. Use only the facts and policies below.\nFACTS: ${json({ regular_medicines: facts.regularMedicines, readmission_risk: facts.readmissionRisk })}\n${numbered(wfSearch.hits.slice(0, 3))}\nTASK: ${wfQ}`) },
       { phase: 'request', title: 'The draft returns to the validation agent', edge: 'agents-llm', reverse: true, moves: 'first draft', ms: 900, caption: 'Simulated: the model proposes a plan. The validation agent checks it against plain rules, each tied to a policy. One rule fails.', payload: comp('Validation agent: first draft', 'text', `${json(planJson(draft1))}\n\n${ruleTable(v1)}`) },
       { phase: 'request', title: 'Retry once with the failed rule', edge: 'agents-llm', moves: 'draft + failed rule', caption: `The failed rule is named and the model is asked again. The loop is limited to one retry, so cost and time stay bounded.`, payload: syn('Retry prompt', 'text', `Your plan broke a rule.\nRule: ${failed.name} (${failed.policy})\nSeen: ${failed.detail}\nRevise the plan.`) },
@@ -443,7 +440,7 @@ export default function buildHealthcare(): Architecture {
       {
         phase: 'request', title: 'Refused: this role may not send identifiers', focus: ['sec'], ms: 12,
         caption: 'The guard finds a name and a record number. The analyst role may not handle identifiable data, so nothing reaches the orchestrator, a module or any model.',
-        payload: comp('Security checks', 'table', grid(['check', 'result'], [['token', 'valid · issuer hospital-sso'], ['user', WHO.analyst.id], ['role', `analyst → ${permissions('analyst').join(', ')}`], ['identifiers found', denyGate.types.join(', ')], ['role may handle identifiers', 'no'], ['decision', 'DENY']])),
+        payload: comp('Security checks', 'table', table(['check', 'result'], [['token', 'valid · issuer hospital-sso'], ['user', WHO.analyst.id], ['role', `analyst → ${permissions('analyst').join(', ')}`], ['identifiers found', denyGate.types.join(', ')], ['role may handle identifiers', 'no'], ['decision', 'DENY']])),
         error: {
           title: 'Request refused: identifiers not allowed for this role',
           cause: `${PHI_ACCESS.analyst.note} The request contains identifiers (${denyGate.types.join(', ')}), so the guard refuses it before any module is chosen. The refusal does not repeat the identifiers.`,
@@ -465,7 +462,7 @@ export default function buildHealthcare(): Architecture {
       {
         phase: 'request', title: 'Identify the intent', focus: ['route'], ms: 5,
         caption: '“Report” is a cue for both analytics (a performance report) and documents (a clinical report). They tie, and nothing else in the question breaks the tie.',
-        payload: comp('Intent scores', 'table', `${grid(['intent', 'score', 'cues found'], unclearRt.scores.slice(0, 3).map((s) => [s.intent, s.score, s.cues.map((c) => c.cue).join(', ') || '–']))}\n\nrule: score ≥ ${ROUTE_RULES.minScore} and lead ≥ ${ROUTE_RULES.margin}\nresult: ${unclearRt.reason}`),
+        payload: comp('Intent scores', 'table', `${table(['intent', 'score', 'cues found'], unclearRt.scores.slice(0, 3).map((s) => [s.intent, s.score, s.cues.map((c) => c.cue).join(', ') || '–']))}\n\nrule: score ≥ ${ROUTE_RULES.minScore} and lead ≥ ${ROUTE_RULES.margin}\nresult: ${unclearRt.reason}`),
         error: {
           severity: 'notice',
           title: 'Intent unclear: asking instead of guessing',
@@ -498,7 +495,7 @@ export default function buildHealthcare(): Architecture {
       {
         phase: 'request', title: 'Validation blocks the answer', focus: ['val'], ms: 7,
         caption: `The first claim’s wording is ${f(blkChecks[0].support * 100, 0)}% supported by its source, which passes the loose check. But 60 is not in the cited passage, which says 30. The strict number check fails.`,
-        payload: comp('Output checks', 'table', grid(['check', 'result'], [['shape: answer, claims and sources present', 'pass'], ...claimRows(blkChecks), ['no identifiers in the output', 'pass']])),
+        payload: comp('Output checks', 'table', table(['check', 'result'], [['shape: answer, claims and sources present', 'pass'], ...claimRows(blkChecks), ['no identifiers in the output', 'pass']])),
         error: {
           title: 'Answer blocked: a number does not match its source',
           cause: `Claim 1 says “within 60 minutes”; the cited policy (${blkIds[0]}) says 30. A language model can change a number and keep the sentence fluent. The deterministic check compares every number with the source and blocks the answer.`,
@@ -515,12 +512,12 @@ export default function buildHealthcare(): Architecture {
     id: 'prepare', title: 'Prepare the system', kind: 'build', blurb: 'Before anyone asks: index the policies, publish governed views, deploy the models, set the safety rules and run a smoke test.',
     params: {},
     steps: [
-      { phase: 'ahead', title: 'Index the approved policies', focus: ['chroma'], caption: 'Each approved policy is split into passages by section, embedded and stored with its id, version, owner and effective date. Only policies marked effective are indexed.', payload: syn('Policy collection', 'table', grid(['passage', 'policy', 'version', 'owner', 'effective'], idx.passages.map((p) => [p.id, p.title, p.version, p.owner, p.effective]))) },
-      { phase: 'ahead', title: 'Publish governed warehouse views', focus: ['warehouse'], caption: 'Analytics reads only views built for it: de-identified, aggregated, with small-group suppression built in. The service account has no other access.', payload: syn('Views', 'table', grid(['view', 'grain', 'rule'], [['governed.readmissions_by_department', 'department × quarter', `counts under ${MIN_CELL} hidden`], ['governed.admissions_by_department', 'department × quarter', `counts under ${MIN_CELL} hidden`]])) },
-      { phase: 'ahead', title: 'Deploy the document model privately', focus: ['hf'], caption: 'The extraction model is evaluated on held-out letters and deployed to a server inside the private network. It is promoted only if it clears a field-level accuracy gate.', payload: sim('Release gate (illustrative)', 'table', grid(['check', 'rule'], [['field-level accuracy on held-out letters', 'at least 0.90'], ['every field has a recorded position', 'required'], ['runs inside the private network', 'required']])) },
+      { phase: 'ahead', title: 'Index the approved policies', focus: ['chroma'], caption: 'Each approved policy is split into passages by section, embedded and stored with its id, version, owner and effective date. Only policies marked effective are indexed.', payload: syn('Policy collection', 'table', table(['policy', 'version', 'owner', 'effective'], idx.passages.filter((p, i, all) => all.findIndex((x) => x.policy === p.policy) === i).map((p) => [`${p.title} (${p.policy}, ${idx.passages.filter((x) => x.policy === p.policy).length} passages)`, p.version, p.owner, p.effective]))) },
+      { phase: 'ahead', title: 'Publish governed warehouse views', focus: ['warehouse'], caption: 'Analytics reads only views built for it: de-identified, aggregated, with small-group suppression built in. The service account has no other access.', payload: syn('Views', 'table', table(['view', 'grain', 'rule'], [['governed.readmissions_by_department', 'department × quarter', `counts under ${MIN_CELL} hidden`], ['governed.admissions_by_department', 'department × quarter', `counts under ${MIN_CELL} hidden`]])) },
+      { phase: 'ahead', title: 'Deploy the document model privately', focus: ['hf'], caption: 'The extraction model is evaluated on held-out letters and deployed to a server inside the private network. It is promoted only if it clears a field-level accuracy gate.', payload: sim('Release gate (illustrative)', 'table', table(['check', 'rule'], [['field-level accuracy on held-out letters', 'at least 0.90'], ['every field has a recorded position', 'required'], ['runs inside the private network', 'required']])) },
       { phase: 'ahead', title: 'Register the forecasting endpoint', focus: ['vertex'], caption: 'The forecasting model is registered with its evaluation next to it, computed here on the synthetic history, so every response can carry how well the method has worked.', payload: comp('Model record', 'json', json({ endpoint: 'ed-arrivals-forecast', version: 3, method: 'mean of last four same weekdays, 80% interval', backtest: { days: bt.days, mape_pct: Number(f(bt.mape, 1)), interval_coverage: Number(f(bt.coverage, 2)) } })) },
-      { phase: 'ahead', title: 'Set the safety rules under change control', focus: ['sec', 'val', 'check'], caption: 'The role table, the identifier patterns, the validation checks and the review thresholds are configuration reviewed by governance, versioned and loaded at start-up. Changing one is a change request, not a code push.', payload: sim('Rule versions', 'table', grid(['rule set', 'version', 'owner'], [['role table and identifier rights', '2026.2', 'Information Governance'], ['identifier patterns and names list', '2026.2', 'Information Governance'], ['output checks', '2026.1', 'Clinical Safety'], ['review thresholds', `2026.1 (confidence ${EXTRACTION.reviewBelow.toFixed(2)})`, 'Clinical Safety']])) },
-      { phase: 'ahead', title: 'Run the smoke test', focus: ['lg', 'route'], caption: 'A fixed set of questions with known destinations runs through the router before every release.', payload: comp('Routing test', 'table', grid(['question', 'expected', 'got', 'result'], golden.map((q, i) => { const want = (['knowledge', 'analytics', 'forecast', 'documents', 'workflow'] as const)[i]; const got = classifyIntent(q).decision; return [q.length > 44 ? `${q.slice(0, 41)}…` : q, want, got, got === want ? 'pass' : 'FAIL']; }))) },
+      { phase: 'ahead', title: 'Set the safety rules under change control', focus: ['sec', 'val', 'check'], caption: 'The role table, the identifier patterns, the validation checks and the review thresholds are configuration reviewed by governance, versioned and loaded at start-up. Changing one is a change request, not a code push.', payload: sim('Rule versions', 'table', table(['rule set', 'version', 'owner'], [['role table and identifier rights', '2026.2', 'Information Governance'], ['identifier patterns and names list', '2026.2', 'Information Governance'], ['output checks', '2026.1', 'Clinical Safety'], ['review thresholds', `2026.1 (confidence ${EXTRACTION.reviewBelow.toFixed(2)})`, 'Clinical Safety']])) },
+      { phase: 'ahead', title: 'Run the smoke test', focus: ['lg', 'route'], caption: 'A fixed set of questions with known destinations runs through the router before every release.', payload: comp('Routing test', 'table', table(['question', 'expected', 'got', 'result'], golden.map((q, i) => { const want = (['knowledge', 'analytics', 'forecast', 'documents', 'workflow'] as const)[i]; const got = classifyIntent(q).decision; return [q.length > 44 ? `${q.slice(0, 41)}…` : q, want, got, got === want ? 'pass' : 'FAIL']; }))) },
     ],
   };
 
@@ -529,10 +526,10 @@ export default function buildHealthcare(): Architecture {
     params: {},
     steps: [
       { phase: 'ops', title: 'Verify the trail is intact', focus: ['audit'], caption: 'Each record stores the hash of the one before it. Recomputing the chain shows whether any record was edited. The hash here is not cryptographic; a real trail uses SHA-256 or a ledger.', payload: comp('Hash chain', 'text', [1204, 1205, 1206].map((s) => { const prev = chainHash('genesis', String(s - 1)); return `record ${s}: prev ${prev}  →  hash ${chainHash(prev, String(s))}`; }).join('\n')) },
-      { phase: 'ops', title: 'Read the denied requests', focus: ['sec', 'audit'], caption: 'Denials show where roles and real work disagree. A cluster may mean a role is too narrow, or that someone is probing.', payload: sim('Denied this week (illustrative counts)', 'table', grid(['reason', 'role', 'count'], [['identifiers in request', 'analyst', 7], ['identifiers in request', 'manager', 2], ['capability not allowed', 'nurse', 11], ['expired session', 'any', 23]])) },
-      { phase: 'ops', title: 'Read the blocked answers', focus: ['val', 'audit'], caption: 'Each blocked answer names the check that failed. A cluster of number failures points to the prompt or the retrieval.', payload: sim('Blocked this week (illustrative counts)', 'table', grid(['failed check', 'count'], [['number not in source', 5], ['cited source not retrieved', 2], ['identifier in output', 0], ['span not found', 0]])) },
-      { phase: 'ops', title: 'Read the review queue', focus: ['check', 'human', 'audit'], caption: 'How often reviewers edit or reject shows whether the review rules are about right. Many unchanged approvals mean the threshold may be too cautious.', payload: sim('Human review this week (illustrative counts)', 'table', grid(['outcome', 'count'], [['approved unchanged', 33], ['approved with edit', 6], ['rejected', 2], ['expired without a reviewer', 1]])) },
-      { phase: 'ops', title: 'Turn findings into changes', focus: ['route', 'sec', 'check'], caption: 'Findings become small, reviewed changes: a clarifying menu for ambiguous “report” requests, a clearer message for denied roles, a threshold adjustment. Each ships through change control, sits the practice exam in the evaluation layer first, and shows up in the next review.', payload: sim('Change requests (illustrative)', 'table', grid(['change', 'because'], [['add a report menu to the router', 'unclear intents: 9% of requests'], ['explain denials with the role rule', '11 repeat denials']])) },
+      { phase: 'ops', title: 'Read the denied requests', focus: ['sec', 'audit'], caption: 'Denials show where roles and real work disagree. A cluster may mean a role is too narrow, or that someone is probing.', payload: sim('Denied this week (illustrative counts)', 'table', table(['reason', 'role', 'count'], [['identifiers in request', 'analyst', 7], ['identifiers in request', 'manager', 2], ['capability not allowed', 'nurse', 11], ['expired session', 'any', 23]])) },
+      { phase: 'ops', title: 'Read the blocked answers', focus: ['val', 'audit'], caption: 'Each blocked answer names the check that failed. A cluster of number failures points to the prompt or the retrieval.', payload: sim('Blocked this week (illustrative counts)', 'table', table(['failed check', 'count'], [['number not in source', 5], ['cited source not retrieved', 2], ['identifier in output', 0], ['span not found', 0]])) },
+      { phase: 'ops', title: 'Read the review queue', focus: ['check', 'human', 'audit'], caption: 'How often reviewers edit or reject shows whether the review rules are about right. Many unchanged approvals mean the threshold may be too cautious.', payload: sim('Human review this week (illustrative counts)', 'table', table(['outcome', 'count'], [['approved unchanged', 33], ['approved with edit', 6], ['rejected', 2], ['expired without a reviewer', 1]])) },
+      { phase: 'ops', title: 'Turn findings into changes', focus: ['route', 'sec', 'check'], caption: 'Findings become small, reviewed changes: a clarifying menu for ambiguous “report” requests, a clearer message for denied roles, a threshold adjustment. Each ships through change control, sits the practice exam in the evaluation layer first, and shows up in the next review.', payload: sim('Change requests (illustrative)', 'table', table(['change', 'because'], [['add a report menu to the router', 'unclear intents: 9% of requests'], ['explain denials with the role rule', '11 repeat denials']])) },
     ],
   };
 
@@ -555,7 +552,7 @@ export default function buildHealthcare(): Architecture {
       {
         phase: 'ahead', title: 'Load the practice exam', edge: 'golden-evals', moves: `test set v4 · ${examSize} questions`,
         caption: 'Someone has proposed a change, so the marker loads the practice exam: questions whose right answers were agreed in advance, in four suites. Every change sits the same exam, which is what makes two versions comparable.',
-        payload: syn('Practice exam v4', 'table', grid(['suite', 'questions', 'marked right when', 'line'], today.map((s) => [s.name, s.total, SUITES[s.id].checks, `${s.line * 100}%`]))),
+        payload: syn('Practice exam v4', 'table', table(['suite', 'questions', 'marked right when', 'line'], today.map((s) => [s.name, s.total, SUITES[s.id].checks, `${s.line * 100}%`]))),
       },
       {
         phase: 'ahead', title: 'Mark the quick fix', focus: ['evals', 'route'], ms: 40,
@@ -565,7 +562,7 @@ export default function buildHealthcare(): Architecture {
       {
         phase: 'ahead', title: 'Mark the other suites', focus: ['evals', 'chroma', 'val', 'sec'], ms: 120,
         caption: 'Retrieval, grounding and privacy are marked as well, although only the router changed: a change in one place can break another. Grounding plants wrong answers on purpose (a changed number, an invented source, a claim the policy does not make) to prove the checks still block them.',
-        payload: comp('Other suites with the quick fix', 'table', grid(['suite', 'today', 'quick fix', 'line'], quick.slice(1).map((s, i) => [s.name, score(today[i + 1]), score(s), `${s.line * 100}%`]))),
+        payload: comp('Other suites with the quick fix', 'table', table(['suite', 'today', 'quick fix', 'line'], quick.slice(1).map((s, i) => [s.name, score(today[i + 1]), score(s), `${s.line * 100}%`]))),
       },
       {
         phase: 'ahead', title: 'Gate: block the quick fix', focus: ['evals'],
@@ -585,7 +582,7 @@ export default function buildHealthcare(): Architecture {
       {
         phase: 'ops', title: 'Sample real answers', edge: 'val-evals', moves: 'sampled answers + check results',
         caption: 'Every day a small share of real answers goes to the marker with the results of their checks. Every blocked answer and every answer a reviewer edited is always included, because that is where mistakes are most likely.',
-        payload: ill('One day’s sample (illustrative counts)', 'table', grid(['answers', 'how many', 'sent to marker'], [['all checked answers', 1840, '2% = 37'], ['blocked by validation', 6, 'all 6'], ['edited by a reviewer', 4, 'all 4']])),
+        payload: ill('One day’s sample (illustrative counts)', 'table', table(['answers', 'how many', 'sent to marker'], [['all checked answers', 1840, '2% = 37'], ['blocked by validation', 6, 'all 6'], ['edited by a reviewer', 4, 'all 4']])),
       },
       {
         phase: 'ops', title: 'Mark them, with a judge', focus: ['evals'],
@@ -595,7 +592,7 @@ export default function buildHealthcare(): Architecture {
       {
         phase: 'ops', title: 'Watch the report card', edge: 'evals-monitor', moves: 'live scores',
         caption: 'Live scores are shown next to the release scores. In week 3 “helpful” drops after the provider updated the managed language model, and the team is warned. Without live marking, the first sign would have been a complaint.',
-        payload: ill('Weekly report card (illustrative)', 'table', grid(['week', 'grounded', 'helpful (judge)', 'thumbs down', 'status'], [['1', '99%', '91%', 3, 'ok'], ['2', '99%', '92%', 2, 'ok'], ['3', '98%', '84%', 9, 'ALERT: below 88%'], ['4', '99%', '90%', 4, 'ok after prompt fix']])),
+        payload: ill('Weekly report card (illustrative)', 'table', table(['week', 'grounded', 'helpful (judge)', 'thumbs down', 'status'], [['1', '99%', '91%', 3, 'ok'], ['2', '99%', '92%', 2, 'ok'], ['3', '98%', '84%', 9, 'ALERT: below 88%'], ['4', '99%', '90%', 4, 'ok after prompt fix']])),
       },
       {
         phase: 'ops', title: 'Turn a miss into a test question', edge: 'monitor-golden', moves: 'new test question',

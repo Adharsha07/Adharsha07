@@ -7,11 +7,11 @@ import {
 } from '../sim/health';
 import { ABBREVIATIONS, AS_OF, PREVIOUS_FINGERPRINT, QUALITY, RAW_POLICY_RECORD, RAW_POLICY_TEXT, preprocess, standardRecord } from '../sim/ingest';
 import { fingerprint, tokenize, words } from '../sim/text';
-import { f, json } from './helpers';
+import { f, json, table } from './helpers';
 import { otherPaths } from './healthcarePaths';
 import { evalsPath } from './healthcareEvals';
 import { RETRIEVAL_CASES } from '../sim/evals';
-import { comp, grid, ill, intake, jsonv, sim, syn, v3 } from './stageKit';
+import { comp, ill, intake, jsonv, sim, syn, v3 } from './stageKit';
 
 /** Questions with a known policy, run against the collection before it goes live (the evaluation's retrieval suite). */
 export const SEARCH_TESTS: [string, string][] = RETRIEVAL_CASES;
@@ -51,7 +51,7 @@ function knowledgePath(): Pipeline {
         id: 'sources', kind: 'input', label: 'Source systems', does: 'Policy library, patient records, admissions data',
         what: ['The hospital keeps its knowledge in different places: approved policies in a document library, patient letters in the electronic record, admission counts in databases.', 'A scheduled job (a connector) looks at each source, for example every night.'],
         why: 'Each kind of data needs its own path. Sending the wrong kind down the wrong path is the most common way private data ends up where it should not be.',
-        examples: [ill('Sources and where they go', 'table', grid(['source', 'example', 'goes to'], [['policy library', 'P-MED-11 (PDF)', 'this pipeline → vector database'], ['admissions data', 'daily counts', 'warehouse (analytics, forecasting)'], ['patient record', 'discharge letter', 'not indexed; read on request by the private model']]))],
+        examples: [ill('Sources and where they go', 'table', table(['source', 'example', 'goes to'], [['policy library', 'P-MED-11 (PDF)', 'this pipeline → vector database'], ['admissions data', 'daily counts', 'warehouse (analytics, forecasting)'], ['patient record', 'discharge letter', 'not indexed; read on request by the private model']]))],
       },
       {
         id: 'kind', kind: 'decision', label: 'Is it a policy document?', does: 'Only approved knowledge goes into the vector database',
@@ -71,21 +71,21 @@ function knowledgePath(): Pipeline {
         branch: { answer: 'No', to: 'Skip: drafts and old versions are never indexed' },
         what: ['Only a version with status “approved” whose effective date has arrived is indexed.', 'A draft waits until it is approved. A superseded version is skipped, and its passages are removed from the store when the new one is stored (stage 4).'],
         why: 'The assistant answers with confidence from whatever it finds. If a draft or a retired version is in the store, it can quote a rule that is not, or no longer, in force.',
-        examples: [ill('Library contents and decisions', 'table', grid(['policy', 'version', 'status', 'decision'], library.map(([id, v, st]) => [id, v, st, st === 'effective' ? 'index' : 'skip'])))],
+        examples: [ill('Library contents and decisions', 'table', table(['policy', 'version', 'status', 'decision'], library.map(([id, v, st]) => [id, v, st, st === 'effective' ? 'index' : 'skip'])))],
         watch: 'Status fields drift: a policy marked “approved” with an effective date next month is not in force yet. Both fields are checked.',
       },
       {
         id: 'extract', kind: 'step', label: 'Extract the text', does: 'PDF or Word file → plain text',
         what: ['A text extractor reads the file and returns its characters in reading order.', 'What comes out is close to the page, including things a reader ignores: page headers, page numbers, words broken at the end of a line and special characters.'],
         why: 'Everything later works on plain text. Scanned pages would need optical character recognition (OCR) first, which adds its own errors.',
-        examples: [syn('Extracted text of P-MED-11', 'text', RAW_POLICY_TEXT), comp('Special characters hidden in it', 'table', grid(['code', 'character', 'count'], odd))],
+        examples: [syn('Extracted text of P-MED-11', 'text', RAW_POLICY_TEXT), comp('Special characters hidden in it', 'table', table(['code', 'character', 'count'], odd))],
       },
       {
         id: 'changed', kind: 'decision', label: 'New or changed?', does: 'Compare a fingerprint of the text with the stored one',
         branch: { answer: 'No', to: 'Skip: the stored copy is already current' },
         what: ['A fingerprint (a short hash of the text) is computed and compared with the one stored when the policy was last indexed.', 'Same fingerprint: nothing to do. Different: the policy moves on.'],
         why: 'Re-processing unchanged documents costs time and money, and the job can safely run every night.',
-        examples: [comp('Fingerprints', 'table', grid(['', 'version', 'fingerprint'], [['stored', PREVIOUS_FINGERPRINT.version, PREVIOUS_FINGERPRINT.fingerprint], ['new', RAW_POLICY_RECORD.version, fpNew], ['changed?', '', fpNew === PREVIOUS_FINGERPRINT.fingerprint ? 'no' : 'yes']]))],
+        examples: [comp('Fingerprints', 'table', table(['', 'version', 'fingerprint'], [['stored', PREVIOUS_FINGERPRINT.version, PREVIOUS_FINGERPRINT.fingerprint], ['new', RAW_POLICY_RECORD.version, fpNew], ['changed?', '', fpNew === PREVIOUS_FINGERPRINT.fingerprint ? 'no' : 'yes']]))],
         watch: 'The fingerprint here is a small non-cryptographic hash (FNV-1a) for teaching; production code uses SHA-256.',
       },
       {
@@ -138,7 +138,7 @@ function knowledgePath(): Pipeline {
         why: 'Search compares words. If the policy says “meds” and the question says “medicines”, keyword search misses it, and the embedding model only knows the words it has learned.',
         examples: [
           comp('What changed', 'text', s4.changes.join('\n')),
-          comp('Section 2: search words before and after', 'table', grid(['', 'words that differ'], [['before', tokBefore.filter((t) => !tokAfter.includes(t)).join(', ')], ['after', tokAfter.filter((t) => !tokBefore.includes(t)).join(', ')]])),
+          comp('Section 2: search words before and after', 'table', table(['', 'words that differ'], [['before', tokBefore.filter((t) => !tokAfter.includes(t)).join(', ')], ['after', tokAfter.filter((t) => !tokBefore.includes(t)).join(', ')]])),
           comp('Words the embedding model recognises in section 2', 'text', `before (${recBefore.length}): ${recBefore.join(', ')}\nafter (${recAfter.length}):  ${recAfter.join(', ')}\n\ngained: ${gained.join(', ')}`),
         ],
         watch: 'A wrong expansion changes the meaning: “MS” can mean multiple sclerosis or mitral stenosis. Only forms on an approved list are expanded; nothing is guessed.',
@@ -147,7 +147,7 @@ function knowledgePath(): Pipeline {
         id: 'record', kind: 'step', label: 'Standardise the record', does: 'Dates as year-month-day, one title style, one status word',
         what: ['The record’s fields are written in one standard form, so that filtering and sorting work: dates as year-month-day, titles in sentence case.', `The status becomes one word that search can filter on: “effective” when the policy is approved and its effective date has arrived (the demo runs on ${AS_OF}).`],
         why: 'Stage 4 filters on these fields (“only effective policies”) and every answer cites them. One format means one simple filter.',
-        examples: [comp('Record fields', 'table', grid(['field', 'received', 'standard'], [['title', RAW_POLICY_RECORD.title, record.title], ['status', RAW_POLICY_RECORD.status, record.status], ['effective', RAW_POLICY_RECORD.effective, record.effective]]))],
+        examples: [comp('Record fields', 'table', table(['field', 'received', 'standard'], [['title', RAW_POLICY_RECORD.title, record.title], ['status', RAW_POLICY_RECORD.status, record.status], ['effective', RAW_POLICY_RECORD.effective, record.effective]]))],
         watch: '01/09/2025 is 1 September in the UK and 9 January in the US. The job must be told the source’s format; guessing silently moves effective dates by months.',
       },
       {
@@ -155,14 +155,14 @@ function knowledgePath(): Pipeline {
         branch: { answer: 'Yes', to: 'Stop: remove them and tell the policy owner' },
         what: ['The same identifier scan used on questions runs on the clean policy text.', 'A policy should contain none. If one is found, the document stops here and goes back to its owner.'],
         why: 'Worked examples in policies sometimes use a real case. The vector database is readable by every role, so the check runs before anything is stored.',
-        examples: [comp('Scan of P-MED-11', 'text', pre.phi.length ? pre.phi.map((x) => `${x.type}: ${x.text}`).join('\n') : 'identifiers found: none  →  continue'), comp('What the same scan finds in a sentence with identifiers (synthetic)', 'table', grid(['type', 'text found'], phiDemoFound.map((x) => [x.type, x.text])))],
+        examples: [comp('Scan of P-MED-11', 'text', pre.phi.length ? pre.phi.map((x) => `${x.type}: ${x.text}`).join('\n') : 'identifiers found: none  →  continue'), comp('What the same scan finds in a sentence with identifiers (synthetic)', 'table', table(['type', 'text found'], phiDemoFound.map((x) => [x.type, x.text])))],
       },
       {
         id: 'quality', kind: 'decision', label: 'Passes the quality checks?', does: 'Sections found, sensible length, nothing left over',
         branch: { answer: 'No', to: 'Back to the owner: the file needs fixing' },
         what: ['Simple checks confirm the cleaning worked: the sections were found, each has a sensible length, no page furniture or special characters are left and every section ends a sentence.'],
         why: 'A broken file (a scan with no text, a table pasted as an image) produces empty or garbled passages. It is better to stop than to store something that will never be found or that reads as nonsense.',
-        examples: [comp('Quality checks', 'table', grid(['check', 'result'], pre.quality.map((q) => [q.check, `${q.pass ? 'pass' : 'FAIL'} (${q.detail})`])))],
+        examples: [comp('Quality checks', 'table', table(['check', 'result'], pre.quality.map((q) => [q.check, `${q.pass ? 'pass' : 'FAIL'} (${q.detail})`])))],
       },
       {
         id: 'clean-out', kind: 'output', label: 'Clean text and record', does: 'Ready to split into passages',
@@ -191,14 +191,14 @@ function knowledgePath(): Pipeline {
         id: 'chunk', kind: 'step', label: 'Split into passages (chunking)', does: 'One passage per numbered section',
         what: ['The text is split at its numbered headings, so each passage is one section of the policy.', 'The heading is kept as part of the record, not the passage text.'],
         why: 'Each passage gets one vector. A whole policy in one vector blurs several rules together; a single sentence loses its context. One section per passage keeps each rule whole.',
-        examples: [comp('Passages', 'table', grid(['passage', 'section', 'words'], pre.sections.map((s) => [pid(s.n), s.heading, words(s.text).length])))],
+        examples: [comp('Passages', 'table', table(['passage', 'section', 'words'], pre.sections.map((s) => [pid(s.n), s.heading, words(s.text).length])))],
       },
       {
         id: 'size', kind: 'decision', label: 'Passage within the size limit?', does: `Up to ${QUALITY.maxWords} words here`,
         branch: { answer: 'No', to: 'Split again into overlapping windows' },
         what: ['Every embedding model accepts a limited length of text. A longer section is split again into windows that overlap a little, so a sentence on the border appears in both.'],
         why: 'Many models silently cut text past their limit, so the end of a long rule would never be found.',
-        examples: [comp('Size check', 'table', grid(['passage', 'words', `limit ${QUALITY.maxWords}`], pre.sections.map((s) => [pid(s.n), words(s.text).length, words(s.text).length <= QUALITY.maxWords ? 'fits' : 'split']))) ],
+        examples: [comp('Size check', 'table', table(['passage', 'words', `limit ${QUALITY.maxWords}`], pre.sections.map((s) => [pid(s.n), words(s.text).length, words(s.text).length <= QUALITY.maxWords ? 'fits' : 'split']))) ],
       },
       {
         id: 'meta', kind: 'step', label: 'Attach the record to each passage', does: 'Id, policy, section, version, owner, dates',
@@ -217,8 +217,8 @@ function knowledgePath(): Pipeline {
         what: ['Each token the model knows adds weight to the directions (dimensions) it is related to. The sums form the vector.', 'This demo has 8 hand-made directions, such as “medication” and “timing”, so every number can be checked by hand. Real models (for example a sentence-transformer, or an embedding model on Vertex AI or Bedrock) have 384 to 3,072 learned directions.'],
         why: 'Because the model learned from large amounts of text which words appear in similar contexts, “drug” and “medicine” end up pointing in nearly the same direction. That is what lets search work by meaning rather than exact words.',
         examples: [
-          comp(`Words in ${pid(2)} the model knows`, 'table', grid(['word', 'adds to'], contrib)),
-          comp('Raw vector: sum per direction', 'table', grid(['direction', 'sum'], CLINICAL_CONCEPTS.map((c, i) => [c, f(raw[i])]))),
+          comp(`Words in ${pid(2)} the model knows`, 'table', table(['word', 'adds to'], contrib)),
+          comp('Raw vector: sum per direction', 'table', table(['direction', 'sum'], CLINICAL_CONCEPTS.map((c, i) => [c, f(raw[i])]))),
         ],
         watch: 'Words the model does not know add nothing. In this demo, a misspelling or a brand name is invisible; real models degrade more gracefully but still struggle with rare local terms.',
       },
@@ -226,7 +226,7 @@ function knowledgePath(): Pipeline {
         id: 'normalise', kind: 'step', label: 'Normalise the vector to length 1', does: 'Divide every number by the vector’s length',
         what: [`The length of the raw vector is √(sum of squares) = ${f(emb.norm)}.`, 'Every number is divided by it, so the new vector has length 1.', 'This is the second meaning of “normalise”: stage 2 normalised the text, this normalises the numbers.'],
         why: 'After this, only the direction counts, not how long the passage is. Comparing two passages becomes a simple sum of products (cosine similarity, stage 7).',
-        examples: [comp(`Normalising ${pid(2)}`, 'table', `${grid(['direction', 'raw', `÷ ${f(emb.norm)}`], CLINICAL_CONCEPTS.map((c, i) => [c, f(raw[i]), f(emb.vector[i], 3)]))}\n\nlength before ${f(emb.norm)}  →  after ${f(Math.sqrt(emb.vector.reduce((s, v) => s + v * v, 0)))}`)],
+        examples: [comp(`Normalising ${pid(2)}`, 'table', `${table(['direction', 'raw', `÷ ${f(emb.norm)}`], CLINICAL_CONCEPTS.map((c, i) => [c, f(raw[i]), f(emb.vector[i], 3)]))}\n\nlength before ${f(emb.norm)}  →  after ${f(Math.sqrt(emb.vector.reduce((s, v) => s + v * v, 0)))}`)],
       },
       {
         id: 'vectors', kind: 'output', label: 'Passages with vectors', does: 'Text + vector + record, ready to store',
@@ -285,14 +285,14 @@ function knowledgePath(): Pipeline {
         id: 'index', kind: 'step', label: 'Build the search index', does: 'Link each vector to its nearest neighbours (HNSW)',
         what: ['ChromaDB keeps an HNSW index: a graph in which every vector is linked to a few of its closest neighbours, in layers from coarse to fine.', 'A search starts at the top layer and hops towards the question’s vector instead of comparing it with every stored vector.'],
         why: 'Comparing with every vector is fine for the 12 passages in this demo (it does exactly that), but too slow for millions. The index gives up a small chance of missing the very best match in exchange for a large gain in speed.',
-        examples: [ill('Comparisons per search', 'table', grid(['passages stored', 'compare with all', 'HNSW, roughly'], [['12', '12', '12'], ['100,000', '100,000', 'a few hundred'], ['10,000,000', '10,000,000', 'a few thousand']]))],
+        examples: [ill('Comparisons per search', 'table', table(['passages stored', 'compare with all', 'HNSW, roughly'], [['12', '12', '12'], ['100,000', '100,000', 'a few hundred'], ['10,000,000', '10,000,000', 'a few thousand']]))],
       },
       {
         id: 'test', kind: 'decision', label: 'Known questions find their policy?', does: 'A short search test before going live',
         branch: { answer: 'No', to: 'Keep the previous collection live and investigate' },
         what: ['A fixed set of questions with known answers is searched. Each must return its policy as the top result.'],
         why: 'A bad extraction, a wrong model version or a missing policy shows up here, before anyone receives a wrong answer.',
-        examples: [comp('Search test', 'table', grid(['question', 'expected → top result'], tests.map((t) => [t.q, `${t.want} → ${t.got} (${f(t.score)}) ${t.got === t.want ? 'pass' : 'FAIL'}`])))],
+        examples: [comp('Search test', 'table', table(['question', 'expected → top result'], tests.map((t) => [t.q, `${t.want} → ${t.got} (${f(t.score)}) ${t.got === t.want ? 'pass' : 'FAIL'}`])))],
       },
       {
         id: 'live', kind: 'output', label: 'Collection live', does: `${idx.passages.length} passages from ${POLICIES.length} policies`,
@@ -325,7 +325,7 @@ function knowledgePath(): Pipeline {
         id: 'qembed', kind: 'model', label: 'Embed the question', does: 'Same model as the passages → a vector',
         what: ['The question goes through exactly the same tokenising, embedding and normalising as the passages in stage 3.'],
         why: 'Only vectors made by the same model live in the same space and can be compared.',
-        examples: [comp('Question → vector', 'table', `tokens: ${tokenize(q).join(' · ')}\nknown:  ${qe.matched.map((m) => m.word).join(', ')}\n\n${grid(['direction', 'value'], CLINICAL_CONCEPTS.map((c, i) => [c, f(qe.vector[i], 3)]))}`)],
+        examples: [comp('Question → vector', 'table', `tokens: ${tokenize(q).join(' · ')}\nknown:  ${qe.matched.map((m) => m.word).join(', ')}\n\n${table(['direction', 'value'], CLINICAL_CONCEPTS.map((c, i) => [c, f(qe.vector[i], 3)]))}`)],
         watch: 'If the embedding model is upgraded, every stored passage must be embedded again. Vectors from two models are not comparable, and search quietly returns poor results with no error.',
       },
       {
@@ -334,8 +334,8 @@ function knowledgePath(): Pipeline {
         why: 'This is where the vector database earns its place: the passages about medicines are found even though the question and the passage share few exact words.',
         examples: [
           ill('ChromaDB call (Python)', 'code', `col.query(\n    query_embeddings=[\n        ${JSON.stringify(v3(qe.vector)).replace(/,/g, ', ')}],\n    n_results=${POLICY_SEARCH.k},\n    where={"status": "effective"},\n)`),
-          comp('Results', 'table', grid(['rank', 'passage', 'policy', 'cosine'], search.ranked.map((h, i) => [i + 1, h.passage.id, h.passage.title, f(h.score, 3)]))),
-          comp(`How the top score is computed (${top.passage.id})`, 'table', `${grid(['direction', 'question', 'passage', 'product'], products)}\n\nsum of products = cosine = ${f(cosine(qe.vector, topVec), 3)}`),
+          comp('Results', 'table', table(['rank', 'passage', 'policy', 'cosine'], search.ranked.map((h, i) => [i + 1, h.passage.id, h.passage.title, f(h.score, 3)]))),
+          comp(`How the top score is computed (${top.passage.id})`, 'table', `${table(['direction', 'question', 'passage', 'product'], products)}\n\nsum of products = cosine = ${f(cosine(qe.vector, topVec), 3)}`),
         ],
       },
       {
@@ -343,7 +343,7 @@ function knowledgePath(): Pipeline {
         branch: { answer: 'No', to: 'Reply “not found in the approved policies”; no model call' },
         what: [`Passages below ${POLICY_SEARCH.floor} are dropped. If none is left, the assistant says it could not find the answer in the approved policies, and the language model is never called.`],
         why: 'Without a floor, the closest passage is always sent, even when it is unrelated, and the model may answer from the wrong rule.',
-        examples: [comp('This question', 'table', grid(['passage', 'cosine', 'kept?'], search.ranked.map((h) => [h.passage.id, f(h.score, 3), h.score >= POLICY_SEARCH.floor ? 'yes' : 'no']))), comp('A question the policies do not cover', 'text', `QUESTION: ${OFF_TOPIC}\nbest score: ${off.ranked.length ? f(off.ranked[0].score, 3) : '0.000 (no known words)'}\nkept: ${off.hits.length}  →  “I could not find this in the approved policies.”`)],
+        examples: [comp('This question', 'table', table(['passage', 'cosine', 'kept?'], search.ranked.map((h) => [h.passage.id, f(h.score, 3), h.score >= POLICY_SEARCH.floor ? 'yes' : 'no']))), comp('A question the policies do not cover', 'text', `QUESTION: ${OFF_TOPIC}\nbest score: ${off.ranked.length ? f(off.ranked[0].score, 3) : '0.000 (no known words)'}\nkept: ${off.hits.length}  →  “I could not find this in the approved policies.”`)],
         watch: 'Too high a floor throws real answers away; too low lets loosely related passages through. The floor is tuned on a set of real questions with known answers.',
       },
       {
@@ -396,7 +396,7 @@ function knowledgePath(): Pipeline {
         branch: { answer: 'No', to: 'Block it: try once more, or reply that it could not be verified' },
         what: ['For each claim: was the cited passage really retrieved, are most of its words in that passage, and does every number in it appear in that passage?'],
         why: 'Language models can change a detail while keeping the sentence fluent. These checks catch a claim the sources do not support before anyone reads it.',
-        examples: [comp('Checks on this draft', 'table', grid(head, rows(good))), comp('Checks on a faulty draft that says “72 hours”', 'table', grid(head, rows(bad)))],
+        examples: [comp('Checks on this draft', 'table', table(head, rows(good))), comp('Checks on a faulty draft that says “72 hours”', 'table', table(head, rows(bad)))],
         watch: 'The word check alone would pass the faulty draft: almost every word matches. The number check is what blocks it.',
       },
       {
@@ -404,7 +404,7 @@ function knowledgePath(): Pipeline {
         branch: { answer: 'Yes', to: 'Wait in a review queue until a clinician approves or edits' },
         what: ['Fixed rules decide: anything that recommends an action, would be written to the patient record or rests on a low-confidence field waits for a person.', 'A policy answer informs and changes nothing, so it is released.'],
         why: 'Checks catch answers the sources do not support; a person catches answers that are supported but wrong for this patient or situation.',
-        examples: [comp('Review rules', 'table', grid(['rule', 'applies?'], [...rev.rules.map((r) => [r.label, r.applies ? 'yes' : 'no']), ['person must review', rev.required ? 'YES' : 'no']]))],
+        examples: [comp('Review rules', 'table', table(['rule', 'applies?'], [...rev.rules.map((r) => [r.label, r.applies ? 'yes' : 'no']), ['person must review', rev.required ? 'YES' : 'no']]))],
       },
       {
         id: 'respond', kind: 'output', label: 'Answer with its sources', does: 'Text, policy, version, owner, checks passed',

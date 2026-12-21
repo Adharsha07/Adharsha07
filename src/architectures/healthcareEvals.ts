@@ -3,8 +3,8 @@ import { buildPolicyIndex } from '../sim/health';
 import {
   BETTER_FIX, GROUNDING_CASES, LIVE_MISS, PRIVACY_CASES, QUICK_FIX, ROUTING_CASES, SUITES, releaseGate, runExam, runPrivacy, type CaseResult, type SuiteResult,
 } from '../sim/evals';
-import { json, wrap } from './helpers';
-import { comp, grid, ill, syn } from './stageKit';
+import { json, table, wrap } from './helpers';
+import { comp, ill, syn } from './stageKit';
 
 /* Formatters for the evaluation tables. The inspector shows about 44 monospaced characters, so long questions are
    listed one per line rather than squeezed into a table column. */
@@ -36,7 +36,7 @@ export function suiteDiff(a: SuiteResult, b: SuiteResult, label: string): string
 
 /** The release gate's verdict first, then the scores per suite and what was fixed and broken. */
 export function gateTable(g: ReturnType<typeof releaseGate>): string {
-  const rows = grid(['suite', 'today', 'change', 'line', 'result'], g.rows.map((r) => [r.proposed.name, scoreOf(r.current), scoreOf(r.proposed), `${r.proposed.line * 100}%`, r.ok ? 'pass' : 'FAIL']));
+  const rows = table(['suite', 'today', 'change', 'line', 'result'], g.rows.map((r) => [r.proposed.name, scoreOf(r.current), scoreOf(r.proposed), `${r.proposed.line * 100}%`, r.ok ? 'pass' : 'FAIL']));
   const fixed = g.rows.flatMap((r) => r.fixed);
   const broken = g.rows.flatMap((r) => r.regressions);
   const below = g.rows.filter((r) => r.proposed.score < r.proposed.line).map((r) => `${r.proposed.name}: ${scoreOf(r.proposed)} is below its ${r.proposed.line * 100}% line`);
@@ -84,7 +84,7 @@ export function evalsPath(): Pipeline {
       },
       { id: 'second', kind: 'decision', label: 'Does a second person agree?', does: 'Every right answer is checked by someone else', branch: { answer: 'No', to: 'Discuss and correct the right answer first' }, what: ['A clinician or analyst who did not write the case checks the right answer.'], why: 'A wrong right-answer makes a correct assistant fail, and nobody trusts the exam after that.' },
       { id: 'cover', kind: 'decision', label: 'Every capability and risk covered?', does: 'Each module, each role limit, each check', branch: { answer: 'No', to: 'Write cases for the gap' }, what: ['Count the cases per module and per risk: identifiers, numbers, refusals, unclear questions.'], why: 'A capability with no questions in the exam can break without anyone noticing.', watch: 'Keep some questions away from the people tuning the assistant, or the exam gets learned rather than passed.' },
-      { id: 'version', kind: 'store', label: 'Save it as a new version', does: `v4: ${total} questions`, what: ['The set is saved with a version number, and the old versions are kept.'], why: 'A score is only comparable with another score from the same version of the exam.', examples: [syn('Practice exam v4', 'table', grid(['suite', 'questions', 'line'], today.map((s) => [s.name, s.total, `${s.line * 100}%`])))] },
+      { id: 'version', kind: 'store', label: 'Save it as a new version', does: `v4: ${total} questions`, what: ['The set is saved with a version number, and the old versions are kept.'], why: 'A score is only comparable with another score from the same version of the exam.', examples: [syn('Practice exam v4', 'table', table(['suite', 'questions', 'line'], today.map((s) => [s.name, s.total, `${s.line * 100}%`])))] },
       { id: 'ready', kind: 'output', label: 'Practice exam ready', does: 'To the exam marker', what: ['The marker uses this version for every change until the next one is approved.'], why: 'Everyone is measured against the same exam.' },
     ],
   };
@@ -131,9 +131,9 @@ export function evalsPath(): Pipeline {
     nodes: ['val', 'evals', 'monitor', 'golden'], scenario: 'evals',
     steps: [
       { id: 'in', kind: 'input', label: 'Checked real answers', does: 'From the answer checker, with the check results', what: ['Every answer that went through output validation, with what each check found.'], why: 'Real questions drift away from any exam over time; only real answers show that.' },
-      { id: 'sample', kind: 'step', label: 'Take a sample', does: '2% of answers, every blocked answer, every reviewer edit', what: ['A small random share of answers, plus every answer that was blocked or edited by a reviewer.'], why: 'Marking everything costs too much; marking where mistakes are likely finds them sooner.', examples: [ill('One day’s sample (illustrative counts)', 'table', grid(['answers', 'how many', 'sent to marker'], [['all checked answers', 1840, '2% = 37'], ['blocked by validation', 6, 'all 6'], ['edited by a reviewer', 4, 'all 4']]))] },
+      { id: 'sample', kind: 'step', label: 'Take a sample', does: '2% of answers, every blocked answer, every reviewer edit', what: ['A small random share of answers, plus every answer that was blocked or edited by a reviewer.'], why: 'Marking everything costs too much; marking where mistakes are likely finds them sooner.', examples: [ill('One day’s sample (illustrative counts)', 'table', table(['answers', 'how many', 'sent to marker'], [['all checked answers', 1840, '2% = 37'], ['blocked by validation', 6, 'all 6'], ['edited by a reviewer', 4, 'all 4']]))] },
       { id: 'agree', kind: 'decision', label: 'Does the judge agree with people?', does: 'Checked on answers that reviewers also marked', branch: { answer: 'No', to: 'Fix the rubric; ignore the judge’s marks until then' }, what: ['On 50 answers marked by both, the judge agreed on 46 (92%, illustrative). The rule is at least 85%.'], why: 'A judge that disagrees with people would make the report card wrong.' },
-      { id: 'card', kind: 'step', label: 'Update the report card', does: 'Scores per week and per capability', what: ['Live scores are shown next to the release scores.'], why: 'A gap between the two means real questions differ from the exam.', examples: [ill('Weekly report card (illustrative)', 'table', grid(['week', 'grounded', 'helpful (judge)', 'thumbs down'], [['1', '99%', '91%', 3], ['2', '99%', '92%', 2], ['3', '98%', '84%', 9], ['4', '99%', '90%', 4]]))] },
+      { id: 'card', kind: 'step', label: 'Update the report card', does: 'Scores per week and per capability', what: ['Live scores are shown next to the release scores.'], why: 'A gap between the two means real questions differ from the exam.', examples: [ill('Weekly report card (illustrative)', 'table', table(['week', 'grounded', 'helpful (judge)', 'thumbs down'], [['1', '99%', '91%', 3], ['2', '99%', '92%', 2], ['3', '98%', '84%', 9], ['4', '99%', '90%', 4]]))] },
       { id: 'slip', kind: 'decision', label: 'Below the line, or drifting?', does: 'Helpful must stay at 88% or more', branch: { answer: 'Yes', to: 'Warn the team that runs the assistant' }, what: ['In week 3 “helpful” fell to 84% after the provider updated the managed language model. The team was warned and fixed the prompt; week 4 was back to 90%.'], why: 'Without live marking, the first sign would have been a complaint.', watch: 'Thumbs down are a reason to look, not a score to chase: people mostly report what annoys them.' },
       {
         id: 'miss', kind: 'step', label: 'Turn each miss into a test question', does: 'A person confirms the right answer first',

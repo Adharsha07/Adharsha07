@@ -5,8 +5,6 @@ import { json, payload, table } from './helpers';
 
 /** Building blocks shared by the healthcare assistant's stage views. */
 
-/** The inspector shows about 44 monospaced characters without scrolling. */
-export const grid = (head: string[], rows: (string | number)[][]) => table(head, rows, { width: 44 });
 export const comp = (title: string, format: Payload['format'], body: string) => payload(title, format, body, 'computed');
 export const sim = (title: string, format: Payload['format'], body: string) => payload(title, format, body, 'simulated');
 export const syn = (title: string, format: Payload['format'], body: string) => payload(title, format, body, 'synthetic');
@@ -27,7 +25,7 @@ const LANGGRAPH: Stage['explainer'] = {
     'It does not write answers. The language model does that. It also stays in charge after this stage: it runs the chosen capability, then the checks, and it pauses the run when a person has to approve something.',
   ],
   examples: [
-    ill('The same idea in both languages', 'table', grid(['on a flowchart', 'in LangGraph'], [['a box', 'node'], ['an arrow', 'edge'], ['a choice', 'conditional edge'], ['the job card', 'state'], ['saved progress', 'checkpoint']])),
+    ill('The same idea in both languages', 'table', table(['on a flowchart', 'in LangGraph'], [['a box', 'node'], ['an arrow', 'edge'], ['a choice', 'conditional edge'], ['the job card', 'state'], ['saved progress', 'checkpoint']])),
   ],
 };
 
@@ -59,13 +57,13 @@ export function intake(o: { role: Role; question: string; rid: string; scenario?
       branch: { answer: 'No', to: 'Refuse (401): sign in again' },
       what: ['The token is verified with the hospital’s sign-in service. The user’s role and its permissions are looked up (role-based access control, RBAC).'],
       why: 'Every later decision depends on who is asking: what they may see, which capabilities they may use.',
-      examples: [comp('Identity', 'table', grid(['check', 'result'], [['token', 'valid'], ['role', o.role], ['may handle identifiers', PHI_ACCESS[o.role].allowed ? 'yes' : 'no']]))],
+      examples: [comp('Identity', 'table', table(['check', 'result'], [['token', 'valid'], ['role', o.role], ['may handle identifiers', PHI_ACCESS[o.role].allowed ? 'yes' : 'no']]))],
     },
     {
       id: 'scan', kind: 'step', label: 'Scan for patient identifiers', does: 'Names, record numbers, dates → placeholders',
       what: ['The text is scanned for patient identifiers with patterns and a list of known names.', 'Each one found is replaced with a placeholder such as [NAME_1]. The originals go into a vault in the restricted zone.'],
       why: 'Nothing after this point, the language model included, needs to see who the patient is. Placeholders keep the meaning without the identity.',
-      examples: [comp('Scan result', 'table', grid(['found', 'placeholder'], red.findings.length ? red.findings.map((x) => [`${x.type}: ${x.text}`, x.placeholder]) : [['nothing', '–']])), comp('Text passed on', 'text', red.text)],
+      examples: [comp('Scan result', 'table', table(['found', 'placeholder'], red.findings.length ? red.findings.map((x) => [`${x.type}: ${x.text}`, x.placeholder]) : [['nothing', '–']])), comp('Text passed on', 'text', red.text)],
       watch: 'Patterns miss what they have no rule for: a first name alone, a nickname, a misspelling. Real systems add a trained recogniser and still treat the scan as a safeguard, not a guarantee.',
     },
     {
@@ -89,7 +87,7 @@ export function intake(o: { role: Role; question: string; rid: string; scenario?
       id: 'save', kind: 'store', label: 'Save progress after every step', does: 'A checkpoint, so the run can pause and resume',
       what: ['After each step, LangGraph saves the job card to a database. This is called a checkpoint.', 'If a person must approve something, or the server restarts, the run carries on from the last saved line.'],
       why: 'An approval can take hours. Without saved progress, the whole request would have to start again.',
-      examples: [sim('Saved checkpoints', 'table', grid(['step finished', 'next step'], [['open_run', 'identify_intent'], ['identify_intent', 'check_role'], ['check_role', module]]))],
+      examples: [sim('Saved checkpoints', 'table', table(['step finished', 'next step'], [['open_run', 'identify_intent'], ['identify_intent', 'check_role'], ['check_role', module]]))],
       watch: 'A step that was interrupted runs again when the run resumes. Steps that change something, such as creating a booking, must be safe to repeat.',
     },
     {
@@ -97,7 +95,7 @@ export function intake(o: { role: Role; question: string; rid: string; scenario?
       branch: { answer: 'No', to: 'Ask a clarifying question instead of guessing' },
       what: [`Each capability has cue words. The request is scored against each; the top score must be at least ${ROUTE_RULES.minScore} and lead the next by ${ROUTE_RULES.margin}.`, 'If no capability wins clearly, the assistant asks which one was meant.'],
       why: 'Guessing wrong sends the request to a component that may answer confidently about the wrong thing.',
-      examples: [comp('Intent scores', 'table', `${grid(['capability', 'score', 'cue words found'], rt.scores.slice(0, 3).map((s) => [s.intent, s.score, s.cues.map((x) => x.cue).join(', ') || '–']))}\n\nlead ${rt.margin}  →  ${rt.decision}`)],
+      examples: [comp('Intent scores', 'table', `${table(['capability', 'score', 'cue words found'], rt.scores.slice(0, 3).map((s) => [s.intent, s.score, s.cues.map((x) => x.cue).join(', ') || '–']))}\n\nlead ${rt.margin}  →  ${rt.decision}`)],
       watch: 'This router is a transparent rule for teaching. Real systems often use a small classifier or the language model itself, and keep the “ask when unsure” rule.',
     },
     {
@@ -105,7 +103,7 @@ export function intake(o: { role: Role; question: string; rid: string; scenario?
       branch: { answer: 'No', to: 'Refuse, and say which rule applies' },
       what: ['Now that the capability is known, the role table says whether this role may use it, and with what limits.'],
       why: 'The same request can be fine for one role and not another. Checking after routing gives a precise reason.',
-      examples: [comp('Role check', 'table', grid(['role', 'capability', 'decision'], [[o.role, module, `${auth.level}: ${auth.note}`], ...(c && cAuth && c.role !== o.role ? [[c.role, module, `${cAuth.level}: ${cAuth.note}`]] : [])]))],
+      examples: [comp('Role check', 'table', table(['role', 'capability', 'decision'], [[o.role, module, `${auth.level}: ${auth.note}`], ...(c && cAuth && c.role !== o.role ? [[c.role, module, `${cAuth.level}: ${cAuth.note}`]] : [])]))],
     },
     { id: 'routed', kind: 'output', label: `To ${moduleLabel(module)}`, does: 'LangGraph follows the matching arrow', what: ['LangGraph follows the arrow (a conditional edge) to this capability, carrying the redacted text, the role and its limits.', 'When the capability finishes, control comes back to the graph, which moves on to the checks.'], why: 'The capability starts with everything it is allowed to use, and nothing more.', examples: [sim('Routing decision', 'json', json({ module, role: o.role, limits: auth.note, text: red.text })), ill('The choice in code (shortened)', 'code', `g = StateGraph(State)\ng.add_node("route", identify_intent)\ng.add_node("${module}", run_${module})\ng.add_edge(START, "route")\ng.add_conditional_edges(\n    "route", pick_capability)\napp = g.compile(checkpointer=db)`)] },
   ];
@@ -148,14 +146,14 @@ export function finish(o: {
       branch: { answer: 'No', to: 'Block it; say what failed, and nothing is shown as an answer' },
       what: ['Plain, deterministic checks run on the result. Each one either passes or blocks the result with a named reason.'],
       why: o.checksWhy,
-      examples: [comp('Output checks', 'table', grid(['check', 'result'], o.checks)), ...(o.bad ? [comp(o.bad.title, 'text', o.bad.body)] : [])],
+      examples: [comp('Output checks', 'table', table(['check', 'result'], o.checks)), ...(o.bad ? [comp(o.bad.title, 'text', o.bad.body)] : [])],
     },
     {
       id: 'review', kind: 'decision', label: 'Must a person review?', does: 'Actions, record changes and low confidence need a person',
       branch: rev.required ? { answer: 'No', to: 'Release directly' } : { answer: 'Yes', to: 'Wait in a review queue until a person approves or edits' },
       what: ['Fixed rules decide: anything that recommends an action, would be written to the patient record or rests on a low-confidence value waits for a person.', o.reviewNote],
       why: 'Checks catch results the evidence does not support; a person catches results that are supported but wrong for this situation.',
-      examples: [comp('Review rules', 'table', grid(['rule', 'applies?'], [...rev.rules.map((r) => [r.label, r.applies ? (r.detail ? `yes (${r.detail})` : 'yes') : 'no']), ['person must review', rev.required ? 'YES' : 'no']]))],
+      examples: [comp('Review rules', 'table', table(['rule', 'applies?'], [...rev.rules.map((r) => [r.label, r.applies ? (r.detail ? `yes (${r.detail})` : 'yes') : 'no']), ['person must review', rev.required ? 'YES' : 'no']]))],
     },
   ];
   if (rev.required && o.human) steps.push({ id: 'human', kind: 'step', label: 'A person decides', does: o.human.does, what: o.human.what, why: 'LangGraph pauses the run with its state saved, so nothing happens until a person has looked, even if that takes hours.', examples: [o.human.example] });

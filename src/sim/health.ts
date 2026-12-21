@@ -287,7 +287,7 @@ export function planMetricQuery(question: string): MetricPlan {
     metric: recognised ? 'readmission_rate_30d' : 'unknown',
     dimension: 'department',
     period: '2026-Q1',
-    sql: ["SELECT department, admissions, readmissions_30d", 'FROM governed.readmissions_by_department', "WHERE quarter = '2026-Q1'", 'ORDER BY department', 'LIMIT 50'].join('\n'),
+    sql: ['SELECT department, admissions,', '  readmissions_30d', 'FROM governed.readmissions_by_department', "WHERE quarter = '2026-Q1'", 'ORDER BY department', 'LIMIT 50'].join('\n'),
   };
 }
 

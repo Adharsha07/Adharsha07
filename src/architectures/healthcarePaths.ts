@@ -4,8 +4,8 @@ import {
   EXTRACTION, T80_DF3, backtest, buildPolicyIndex, extractLetter, forecastWeek, governedRates, lintSql, numbersIn, planMetricQuery, redactPhi, restorePhi, searchPolicies, unsupportedNumbers,
   validatePlan, REQUIRED_CHECKLIST, type DischargePlan,
 } from '../sim/health';
-import { f, json } from './helpers';
-import { comp, finish, grid, ill, intake, sim, syn } from './stageKit';
+import { f, json, table } from './helpers';
+import { comp, finish, ill, intake, sim, syn } from './stageKit';
 
 /**
  * The healthcare assistant's other four paths, stage by stage: analytics, forecasting, documents and the agentic
@@ -21,7 +21,7 @@ function analyticsPath(): Pipeline {
   const badSql = 'SELECT patient_id, name, department\nFROM ehr.admissions';
   const badLint = lintSql(badSql);
   const rates = governedRates();
-  const rateTable = grid(['department', 'admissions', 'readmissions', 'rate %'], rates.map((r) => [r.department, r.suppressed ? `<${MIN_CELL}` : r.admissions!, r.suppressed ? `<${MIN_CELL}` : r.readmissions!, r.suppressed ? 'hidden' : f(r.rate!, 1)]));
+  const rateTable = table(['department', 'admissions', 'readmissions', 'rate %'], rates.map((r) => [r.department, r.suppressed ? `<${MIN_CELL}` : r.admissions!, r.suppressed ? `<${MIN_CELL}` : r.readmissions!, r.suppressed ? 'hidden' : f(r.rate!, 1)]));
   const shown = rates.filter((r) => !r.suppressed).sort((a, b) => b.rate! - a.rate!);
   const narrative = `${shown[0].department} had the highest 30-day readmission rate in the first quarter of 2026 at ${f(shown[0].rate!, 1)}%, followed by ${shown[1].department} at ${f(shown[1].rate!, 1)}%. ${shown[shown.length - 1].department} was lowest at ${f(shown[shown.length - 1].rate!, 1)}%. One unit is not shown because it had fewer than ${MIN_CELL} patients.`;
   const evidence = [rateTable, 'readmission_rate_30d 2026-Q1', String(MIN_CELL)];
@@ -30,9 +30,9 @@ function analyticsPath(): Pipeline {
   const wrongBad = unsupportedNumbers(wrong, evidence);
   const hidden = rates.find((r) => r.suppressed)!;
   const rawRows = [
-    ['A-90211', 'P-55120', 'Respiratory', '2026-01-03', '2026-01-09', 'yes'],
-    ['A-90212', 'P-31877', 'Cardiology', '2026-01-03', '2026-01-05', 'no'],
-    ['A-90213', 'P-70254', 'Orthopaedics', '2026-01-04', '2026-01-08', 'no'],
+    ['P-55120', 'Respiratory', '2026-01-03 → 2026-01-09', 'yes'],
+    ['P-31877', 'Cardiology', '2026-01-03 → 2026-01-05', 'no'],
+    ['P-70254', 'Orthopaedics', '2026-01-04 → 2026-01-08', 'no'],
   ];
 
   const prepare: Stage = {
@@ -42,10 +42,10 @@ function analyticsPath(): Pipeline {
     input: 'Admission records, one row per stay', output: 'A de-identified view of counts per department and quarter',
     nodes: ['warehouse'], scenario: 'prepare',
     steps: [
-      { id: 'raw', kind: 'input', label: 'Admission records', does: 'One row per hospital stay, with a patient id', what: ['The patient administration system records every stay: who, which department, when admitted and discharged, and whether the patient came back within 30 days.'], why: 'This is identifiable data. It never goes to the assistant directly.', examples: [ill('Raw rows (synthetic, a few of thousands)', 'table', grid(['stay', 'patient', 'department', 'in', 'out', 'back ≤30d'], rawRows))] },
+      { id: 'raw', kind: 'input', label: 'Admission records', does: 'One row per hospital stay, with a patient id', what: ['The patient administration system records every stay: who, which department, when admitted and discharged, and whether the patient came back within 30 days.'], why: 'This is identifiable data. It never goes to the assistant directly.', examples: [ill('Raw rows (synthetic, a few of thousands)', 'table', table(['patient', 'department', 'in → out', 'back ≤30d'], rawRows))] },
       { id: 'load', kind: 'step', label: 'Load into the warehouse', does: 'Nightly copy into BigQuery or Snowflake', what: ['A scheduled job copies the new rows into a restricted area of the warehouse that only the data team can read.'], why: 'Queries for analysis run on the warehouse, not on the system clinicians use every minute.' },
       { id: 'deid', kind: 'step', label: 'Remove identities', does: 'Drop names, record numbers, dates of birth', what: ['Columns that identify a person are dropped. What remains is department, dates and outcome.'], why: 'Analysts and managers work with de-identified data only, so the views they can reach must not contain identifiers at all.' },
-      { id: 'aggregate', kind: 'step', label: 'Count per department and quarter', does: 'Admissions, readmissions within 30 days', what: ['Rows are grouped by department and quarter. Each group gets two counts: stays, and stays followed by a readmission within 30 days.'], why: 'A rate needs only counts. Counting ahead of time also defines the metric once, so every answer uses the same definition.', examples: [syn('Counts for the first quarter of 2026', 'table', grid(['department', 'admissions', 'readmissions'], READMISSIONS.map((r) => [r.department, r.admissions, r.readmissions])))] },
+      { id: 'aggregate', kind: 'step', label: 'Count per department and quarter', does: 'Admissions, readmissions within 30 days', what: ['Rows are grouped by department and quarter. Each group gets two counts: stays, and stays followed by a readmission within 30 days.'], why: 'A rate needs only counts. Counting ahead of time also defines the metric once, so every answer uses the same definition.', examples: [syn('Counts for the first quarter of 2026', 'table', table(['department', 'admissions', 'readmissions'], READMISSIONS.map((r) => [r.department, r.admissions, r.readmissions])))] },
       {
         id: 'small', kind: 'decision', label: `A group smaller than ${MIN_CELL}?`, does: 'Small groups can point to one person',
         branch: { answer: 'Yes', to: 'Hide the counts: shown as “fewer than 11”' },
@@ -70,7 +70,7 @@ function analyticsPath(): Pipeline {
         branch: { answer: 'No', to: 'Reply with the list of metrics that exist' },
         what: ['A small “semantic layer” lists the metrics the hospital has defined, with their exact meaning.', 'The question is matched to one of them, plus how to split it (department) and which period.'],
         why: 'A defined metric means the number is the same whoever asks and however they phrase it. Free-form SQL invites a slightly different definition every time.',
-        examples: [comp('Mapped question', 'table', grid(['part', 'value'], [['metric', plan.metric], ['dimension', plan.dimension], ['period', plan.period], ['recognised', plan.recognised ? 'yes' : 'no']]))],
+        examples: [comp('Mapped question', 'table', table(['part', 'value'], [['metric', plan.metric], ['dimension', plan.dimension], ['period', plan.period], ['recognised', plan.recognised ? 'yes' : 'no']]))],
       },
       { id: 'sql', kind: 'step', label: 'Build the query from a template', does: 'SELECT … FROM a governed view … LIMIT 50', what: ['The metric’s template fills in the view, columns, period and a row limit.'], why: 'The query can only be one of a few shapes, which makes it easy to check.', examples: [syn('Query', 'code', plan.sql)] },
       {
@@ -78,7 +78,7 @@ function analyticsPath(): Pipeline {
         branch: { answer: 'No', to: 'Refuse: the query never reaches the warehouse' },
         what: ['A linter reads the query text and checks five rules. Any failure stops it.'],
         why: 'Defence in depth: the template should never produce a bad query, and the linter makes sure.',
-        examples: [comp('This query', 'table', grid(['rule', 'result'], lint.checks.map((c) => [c.name, c.ok ? 'pass' : 'FAIL']))), comp('A query that tries to read patients directly', 'text', `${badSql}\n\n${grid(['rule', 'result'], badLint.checks.map((c) => [c.name, c.ok ? 'pass' : `FAIL (${c.detail})`]))}`)],
+        examples: [comp('This query', 'table', table(['rule', 'result'], lint.checks.map((c) => [c.name, c.ok ? 'pass' : 'FAIL']))), comp('A query that tries to read patients directly', 'text', `${badSql}\n\n${table(['rule', 'result'], badLint.checks.map((c) => [c.name, c.ok ? 'pass' : `FAIL (${c.detail})`]))}`)],
       },
       { id: 'out', kind: 'output', label: 'Send the query', does: 'Through a read-only service account', what: ['The query goes to the warehouse over a private connection, using an account that can only read the approved views.'], why: 'Three separate safeguards now stand in the way of a bad query: the template, the linter and the permission.' },
     ],
@@ -155,7 +155,7 @@ function forecastPath(): Pipeline {
   const mean = m.basis.reduce((s, v) => s + v, 0) / m.basis.length;
   const sd = Math.sqrt(m.basis.reduce((s, v) => s + (v - mean) ** 2, 0) / (m.basis.length - 1));
   const half = T80_DF3 * sd * Math.sqrt(1 + 1 / m.basis.length);
-  const fcTable = grid(['day', 'forecast', '80% interval'], week.map((d) => [`${d.weekday} ${d.date.slice(5)}`, d.mean, `${d.lo} – ${d.hi}`]));
+  const fcTable = table(['day', 'forecast', '80% interval'], week.map((d) => [`${d.weekday} ${d.date.slice(5)}`, d.mean, `${d.lo} – ${d.hi}`]));
   const lastWeekMean = hist.slice(-7).reduce((s, d) => s + d.arrivals, 0) / 7;
 
   const collect: Stage = {
@@ -166,14 +166,14 @@ function forecastPath(): Pipeline {
     nodes: ['vertex'], scenario: 'prepare',
     steps: [
       { id: 'events', kind: 'input', label: 'Arrival events', does: 'One event per patient arrival', what: ['The emergency department system records each arrival with a time.'], why: 'The forecast needs how many, not who.' },
-      { id: 'count', kind: 'step', label: 'Count per day', does: 'Arrivals between midnight and midnight', what: ['Events are counted per calendar day. Only the date, the weekday and the count are kept.'], why: 'A daily count cannot identify anyone, so it may go to a managed cloud service.', examples: [syn('First and last week of the history', 'table', grid(['date', 'day', 'arrivals'], [...hist.slice(0, 3), ...hist.slice(-3)].map((d) => [d.date, d.weekday, d.arrivals])))] },
+      { id: 'count', kind: 'step', label: 'Count per day', does: 'Arrivals between midnight and midnight', what: ['Events are counted per calendar day. Only the date, the weekday and the count are kept.'], why: 'A daily count cannot identify anyone, so it may go to a managed cloud service.', examples: [syn('First and last week of the history', 'table', table(['date', 'day', 'arrivals'], [...hist.slice(0, 3), ...hist.slice(-3)].map((d) => [d.date, d.weekday, d.arrivals])))] },
       { id: 'complete', kind: 'step', label: 'Use complete days only', does: 'Today is still being counted', what: ['Arrivals are still being recorded for today, and a few are corrected the next morning, so the history ends with yesterday.'], why: 'A half-counted day looks like a sudden drop and would pull the forecast down.' },
       {
         id: 'quality', kind: 'decision', label: 'Gaps or odd values?', does: 'Every day present, every count plausible',
         branch: { answer: 'Yes', to: 'Flag the day; fix the source or leave it out of training' },
         what: ['Check that no day is missing and no count is far outside the usual range (for example a system outage that recorded zero).'],
         why: 'One missing or broken day shifts the averages the forecast is built from.',
-        examples: [comp('Checks on the history', 'table', grid(['check', 'result'], [['days', hist.length], ['missing days', gaps], ['lowest / highest', `${lo} / ${hi}`], ['any zero day', hist.some((d) => d.arrivals === 0) ? 'yes' : 'no']]))],
+        examples: [comp('Checks on the history', 'table', table(['check', 'result'], [['days', hist.length], ['missing days', gaps], ['lowest / highest', `${lo} / ${hi}`], ['any zero day', hist.some((d) => d.arrivals === 0) ? 'yes' : 'no']]))],
       },
       { id: 'store', kind: 'output', label: 'History of daily counts', does: `${hist.length} days, ${hist[0].date} to ${hist[hist.length - 1].date}`, what: ['The checked history is stored and used for training and for every forecast.'], why: 'One clean source means training and forecasting see the same numbers.' },
     ],
@@ -188,7 +188,7 @@ function forecastPath(): Pipeline {
     steps: [
       { id: 'in', kind: 'input', label: 'History', does: `${hist.length} daily counts`, what: ['The checked history from the previous stage.'], why: 'Everything the method learns comes from here.' },
       { id: 'method', kind: 'step', label: 'Choose a method', does: 'Average of the last four same weekdays, with an interval', what: ['Mondays are busier than Sundays, so each day is forecast from the same weekday in the last four weeks.', 'The spread of those four values gives an 80% interval: a range the real number should fall in about four times out of five.'], why: 'A simple, explainable baseline is the right start. A more complex model must beat it to earn its place.' },
-      { id: 'backtest', kind: 'step', label: 'Backtest on the last 28 days', does: 'Forecast each past day using only earlier days', what: ['For each of the last 28 days, the method sees only the days before it and makes a forecast, which is compared with the real count.'], why: 'It shows how wrong the method usually is (the average percentage error, MAPE) and how often the interval really held.', examples: [comp('Backtest', 'table', grid(['measure', 'value'], [['days tested', bt.days], ['average error (MAPE)', `${f(bt.mape, 1)}%`], ['interval held', `${Math.round(bt.coverage * bt.days)} of ${bt.days} days (${f(bt.coverage * 100, 0)}%)`], ['simple alternative: same day last week', `MAPE ${f(naive, 1)}%`]]))] },
+      { id: 'backtest', kind: 'step', label: 'Backtest on the last 28 days', does: 'Forecast each past day using only earlier days', what: ['For each of the last 28 days, the method sees only the days before it and makes a forecast, which is compared with the real count.'], why: 'It shows how wrong the method usually is (the average percentage error, MAPE) and how often the interval really held.', examples: [comp('Backtest', 'table', table(['measure', 'value'], [['days tested', bt.days], ['average error (MAPE)', `${f(bt.mape, 1)}%`], ['interval held', `${Math.round(bt.coverage * bt.days)} of ${bt.days} days (${f(bt.coverage * 100, 0)}%)`], ['simple alternative: same day last week', `MAPE ${f(naive, 1)}%`]]))] },
       {
         id: 'gate', kind: 'decision', label: 'Good enough to deploy?', does: `MAPE ≤ ${GATE.mape}%, interval held ≥ ${GATE.coverage * 100}%, beats the alternative`,
         branch: { answer: 'No', to: 'Keep the current version; investigate' },
@@ -210,7 +210,7 @@ function forecastPath(): Pipeline {
       { id: 'in', kind: 'input', label: 'Daily counts', does: 'Dates and counts only', what: ['The forecasting module sends the history to the endpoint.'], why: 'No patient data leaves the hospital network for this.', examples: [syn('Endpoint request (shortened)', 'json', json({ endpoint: 'ed-arrivals-forecast', history: hist.slice(-3).map((d) => ({ date: d.date, arrivals: d.arrivals })), note: `${hist.length} days in total`, horizon_days: 7 }))] },
       { id: 'pick', kind: 'step', label: 'Pick the same weekdays', does: 'The last four of each weekday', what: [`For ${m.weekday} ${m.date}, the four previous ${m.weekday}days: ${m.basis.join(', ')}.`], why: 'Same-weekday values capture the weekly pattern.' },
       { id: 'mean', kind: 'step', label: 'Average them', does: 'The forecast', what: [`(${m.basis.join(' + ')}) ÷ 4 = ${f(mean, 1)}, rounded to ${m.mean}.`], why: 'An average smooths out one unusual week.' },
-      { id: 'interval', kind: 'step', label: 'Work out the interval', does: `mean ± ${T80_DF3} × spread × √(1 + 1/4)`, what: [`Spread (standard deviation) of the four values: ${f(sd, 2)}.`, `Half-width: ${T80_DF3} × ${f(sd, 2)} × √1.25 = ${f(half, 1)}, so ${m.lo} to ${m.hi}.`, `${T80_DF3} is the value from the t distribution for an 80% range with four values.`], why: 'A single number hides uncertainty. A range tells a manager how much to plan for.', examples: [comp(`Worked example: ${m.weekday} ${m.date}`, 'table', grid(['step', 'value'], [['four same weekdays', m.basis.join(', ')], ['mean', f(mean, 1)], ['standard deviation', f(sd, 2)], ['half-width', f(half, 1)], ['80% interval', `${m.lo} – ${m.hi}`]]))] },
+      { id: 'interval', kind: 'step', label: 'Work out the interval', does: `mean ± ${T80_DF3} × spread × √(1 + 1/4)`, what: [`Spread (standard deviation) of the four values: ${f(sd, 2)}.`, `Half-width: ${T80_DF3} × ${f(sd, 2)} × √1.25 = ${f(half, 1)}, so ${m.lo} to ${m.hi}.`, `${T80_DF3} is the value from the t distribution for an 80% range with four values.`], why: 'A single number hides uncertainty. A range tells a manager how much to plan for.', examples: [comp(`Worked example: ${m.weekday} ${m.date}`, 'table', table(['step', 'value'], [['four same weekdays', m.basis.join(', ')], ['mean', f(mean, 1)], ['standard deviation', f(sd, 2)], ['half-width', f(half, 1)], ['80% interval', `${m.lo} – ${m.hi}`]]))] },
       { id: 'out', kind: 'output', label: 'Seven forecasts', does: 'Mean and interval per day', what: ['The endpoint returns all seven days.'], why: 'The numbers come back untrusted and are checked next.', examples: [comp('Forecast', 'table', fcTable)] },
     ],
   };
@@ -254,9 +254,9 @@ function documentsPath(): Pipeline {
     input: 'Letters labelled by clinicians', output: 'A tested extraction model on a private server',
     nodes: ['hf'], scenario: 'prepare',
     steps: [
-      { id: 'labels', kind: 'input', label: 'Labelled letters', does: 'Clinicians mark diagnoses, medicines, follow-up', what: ['A set of past letters is labelled: each diagnosis, medicine and follow-up instruction is marked with its exact position.'], why: 'The model learns from examples, and the labels define exactly what “a medicine” means here.', examples: [ill('Training set (illustrative)', 'table', grid(['part', 'letters'], [['training', '960'], ['validation', '120'], ['held-out test', '120']]))] },
+      { id: 'labels', kind: 'input', label: 'Labelled letters', does: 'Clinicians mark diagnoses, medicines, follow-up', what: ['A set of past letters is labelled: each diagnosis, medicine and follow-up instruction is marked with its exact position.'], why: 'The model learns from examples, and the labels define exactly what “a medicine” means here.', examples: [ill('Training set (illustrative)', 'table', table(['part', 'letters'], [['training', '960'], ['validation', '120'], ['held-out test', '120']]))] },
       { id: 'tune', kind: 'model', label: 'Fine-tune a model', does: 'Hugging Face Transformers on PyTorch', what: ['A pre-trained clinical language model is trained further to label each word (token classification).'], why: 'Starting from a model that already knows clinical language needs far fewer labelled letters.' },
-      { id: 'test', kind: 'step', label: 'Test on unseen letters', does: 'Field-level accuracy per kind', what: ['The model labels the held-out letters; its fields are compared with the clinicians’ labels.'], why: 'Only letters the model never saw tell how it will do on new ones.', examples: [ill('Held-out results (illustrative)', 'table', grid(['field', 'accuracy'], [['diagnosis', '0.94'], ['medication', '0.93'], ['follow-up', '0.91']]))] },
+      { id: 'test', kind: 'step', label: 'Test on unseen letters', does: 'Field-level accuracy per kind', what: ['The model labels the held-out letters; its fields are compared with the clinicians’ labels.'], why: 'Only letters the model never saw tell how it will do on new ones.', examples: [ill('Held-out results (illustrative)', 'table', table(['field', 'accuracy'], [['diagnosis', '0.94'], ['medication', '0.93'], ['follow-up', '0.91']]))] },
       { id: 'gate', kind: 'decision', label: 'Every field ≥ 0.90?', does: 'A release gate', branch: { answer: 'No', to: 'Keep the current model; add labelled examples' }, what: ['Each kind of field must reach 0.90 on the held-out letters, and every field must come with its position.'], why: 'An extraction that cannot point to where it found a value cannot be checked.' },
       { id: 'deploy', kind: 'output', label: 'Deploy privately', does: 'A server inside the hospital network', what: ['The model runs on a server in the private network. Letters never go to an external service.'], why: 'Letters contain names, record numbers and dates of birth.' },
     ],
@@ -270,8 +270,8 @@ function documentsPath(): Pipeline {
     nodes: ['documents'], scenario: 'document',
     steps: [
       { id: 'in', kind: 'input', label: 'Redacted request', does: red.text, what: ['The request arrives with placeholders instead of the name and record number.'], why: 'The orchestrator never handled the real identifiers.' },
-      { id: 'vault', kind: 'step', label: 'Look up the placeholders', does: 'In the vault, inside the restricted zone', what: ['The module asks the vault what [NAME_1] and [MRN_1] stand for.'], why: 'Only this module, in the restricted zone, may turn placeholders back into a patient.', examples: [comp('Vault lookup', 'table', grid(['placeholder', 'resolves to'], Object.keys(red.vault).map((k) => [k, 'a patient (shown only inside this zone)'])))] },
-      { id: 'care', kind: 'decision', label: 'Is the patient under this doctor’s care?', does: 'A treating relationship', branch: { answer: 'No', to: 'Refuse, and log the attempt' }, what: ['Having the doctor role is not enough: the doctor must be treating this patient.'], why: 'Role-based access says what kind of data; the relationship says whose data.', examples: [comp('Check', 'table', grid(['check', 'result'], [['treating relationship', 'yes (Respiratory)'], ['access logged', 'yes']]))] },
+      { id: 'vault', kind: 'step', label: 'Look up the placeholders', does: 'In the vault, inside the restricted zone', what: ['The module asks the vault what [NAME_1] and [MRN_1] stand for.'], why: 'Only this module, in the restricted zone, may turn placeholders back into a patient.', examples: [comp('Vault lookup', 'table', table(['placeholder', 'resolves to'], Object.keys(red.vault).map((k) => [k, 'a patient (shown only inside this zone)'])))] },
+      { id: 'care', kind: 'decision', label: 'Is the patient under this doctor’s care?', does: 'A treating relationship', branch: { answer: 'No', to: 'Refuse, and log the attempt' }, what: ['Having the doctor role is not enough: the doctor must be treating this patient.'], why: 'Role-based access says what kind of data; the relationship says whose data.', examples: [comp('Check', 'table', table(['check', 'result'], [['treating relationship', 'yes (Respiratory)'], ['access logged', 'yes']]))] },
       { id: 'fetch', kind: 'store', label: 'Fetch the latest letter', does: 'Read-only record interface', what: ['The latest discharge letter is read from the patient record.'], why: 'Read-only access means the assistant can never change the record from here.', examples: [syn('Letter (synthetic)', 'text', DISCHARGE_LETTER)] },
       { id: 'out', kind: 'output', label: 'Letter to the model server', does: 'Stays in the private network', what: ['The text goes to the extraction model on the private server.'], why: 'This connection is the reason the model is self-hosted.' },
     ],
@@ -286,8 +286,8 @@ function documentsPath(): Pipeline {
     steps: [
       { id: 'in', kind: 'input', label: 'Letter text', does: `${lines.length} lines, ${DISCHARGE_LETTER.length} characters`, what: ['The letter as plain text.'], why: 'Positions are counted in characters from the start of this text.' },
       { id: 'tokens', kind: 'step', label: 'Split into tokens', does: 'Words and word pieces', what: ['The text is split into the pieces the model reads, each remembering where it starts.'], why: 'Keeping positions through tokenisation is what lets each field point back to the letter.' },
-      { id: 'label', kind: 'model', label: 'Label each token', does: 'Diagnosis, medicine, follow-up or nothing', what: ['The model labels every token; neighbouring tokens with the same label form one field.'], why: 'Labelling, rather than writing a summary, means every value is copied from the letter.', examples: [sim('Fields found', 'table', grid(['kind', 'value', 'position'], ex.fields.map((x) => [x.kind, x.value, `${x.start}–${x.end}`])))], watch: 'Simulated here by a transparent rule standing in for the fine-tuned model.' },
-      { id: 'conf', kind: 'step', label: 'Attach a confidence', does: 'How sure the model is about each field', what: ['Each field gets a confidence between 0 and 1.', `One is low: “${lowest.value}” has no frequency, so it scores ${f(lowest.confidence)}.`], why: 'Confidence decides which fields a person must look at.', examples: [sim('Confidence', 'table', grid(['value', 'confidence'], ex.fields.map((x) => [x.value, f(x.confidence)])))] },
+      { id: 'label', kind: 'model', label: 'Label each token', does: 'Diagnosis, medicine, follow-up or nothing', what: ['The model labels every token; neighbouring tokens with the same label form one field.'], why: 'Labelling, rather than writing a summary, means every value is copied from the letter.', examples: [sim('Fields found', 'table', table(['kind', 'value', 'position'], ex.fields.map((x) => [x.kind, x.value, `${x.start}–${x.end}`])))], watch: 'Simulated here by a transparent rule standing in for the fine-tuned model.' },
+      { id: 'conf', kind: 'step', label: 'Attach a confidence', does: 'How sure the model is about each field', what: ['Each field gets a confidence between 0 and 1.', `One is low: “${lowest.value}” has no frequency, so it scores ${f(lowest.confidence)}.`], why: 'Confidence decides which fields a person must look at.', examples: [sim('Confidence', 'table', table(['value', 'confidence'], ex.fields.map((x) => [x.value, f(x.confidence)])))] },
       { id: 'out', kind: 'output', label: 'Fields to validation', does: 'Values, positions, confidences', what: ['Only the fields leave the model server, not the whole letter.'], why: 'The next stage checks them against the letter.' },
     ],
   };
@@ -330,7 +330,7 @@ function workflowPath(): Pipeline {
   const v1 = validatePlan(draft1, facts);
   const v2 = validatePlan(draft2, facts);
   const failed = v1.find((c) => !c.ok)!;
-  const ruleTable = (v: typeof v1) => grid(['rule', 'result'], v.map((c) => [`${c.name} (${c.policy})`, c.ok ? 'pass' : `FAIL: ${c.detail}`]));
+  const ruleTable = (v: typeof v1) => table(['rule', 'result'], v.map((c) => [`${c.name} (${c.policy})`, c.ok ? 'pass' : `FAIL: ${c.detail}`]));
   const tasks = (p: DischargePlan) => [`pharmacist review of medicines (P-MED-11)`, `book follow-up within ${p.followUpDays} days (P-DIS-02)`, `send summary to family doctor within ${p.summaryToDoctorHours} hours (P-DIS-02)`, `checklist: ${p.checklist.join(', ')} (P-DIS-02)`];
 
   const setup: Stage = {
@@ -341,8 +341,8 @@ function workflowPath(): Pipeline {
     nodes: ['agents'], scenario: 'workflow',
     steps: [
       { id: 'in', kind: 'input', label: 'Task type', does: 'Discharge plan', what: ['Each kind of task the assistant can help with is defined separately.'], why: 'A narrow task is easier to make safe than a general agent.' },
-      { id: 'tools', kind: 'step', label: 'List the tools', does: 'Read-only: ward facts, policy search', what: ['The agents may call two tools: read the ward facts for a bed (no name, no record number) and search the policies.', 'There is no tool that books, sends or writes anything.'], why: 'An agent cannot do what it has no tool for. Actions happen only after a person approves.', examples: [ill('Tools', 'table', grid(['tool', 'access'], [['read_ward_facts(bed)', 'read-only, no identifiers'], ['search_policies(text)', 'read-only']]))] },
-      { id: 'rules', kind: 'step', label: 'Write the rules', does: 'One plain check per policy requirement', what: ['Each requirement in the discharge and medicines policies becomes a rule that code can check.'], why: 'Rules written by people, from the policies, judge the model’s plan; the model does not judge itself.', examples: [comp('Rules', 'table', grid(['rule', 'policy'], v2.map((c) => [c.name, c.policy])))] },
+      { id: 'tools', kind: 'step', label: 'List the tools', does: 'Read-only: ward facts, policy search', what: ['The agents may call two tools: read the ward facts for a bed (no name, no record number) and search the policies.', 'There is no tool that books, sends or writes anything.'], why: 'An agent cannot do what it has no tool for. Actions happen only after a person approves.', examples: [ill('Tools', 'table', table(['tool', 'access'], [['read_ward_facts(bed)', 'read-only, no identifiers'], ['search_policies(text)', 'read-only']]))] },
+      { id: 'rules', kind: 'step', label: 'Write the rules', does: 'One plain check per policy requirement', what: ['Each requirement in the discharge and medicines policies becomes a rule that code can check.'], why: 'Rules written by people, from the policies, judge the model’s plan; the model does not judge itself.', examples: [comp('Rules', 'table', table(['rule', 'policy'], v2.map((c) => [c.name, c.policy])))] },
       { id: 'limits', kind: 'decision', label: 'Limits set?', does: 'One retry, propose only, time limit', branch: { answer: 'No', to: 'The task type is not enabled' }, what: ['At most one retry after a failed rule; the output is always a proposal; a run that takes too long is stopped.'], why: 'Without limits an agent loop can run, and cost, without end.' },
       { id: 'out', kind: 'output', label: 'Task type enabled', does: 'Tools + rules + limits', what: ['The orchestrator can now route discharge-plan requests to the agents.'], why: 'Everything the agents may do is now written down and reviewable.' },
     ],
@@ -357,7 +357,7 @@ function workflowPath(): Pipeline {
     steps: [
       { id: 'in', kind: 'input', label: 'Task', does: 'Discharge plan for bed 12, propose only', what: ['The workflow module hands the task to the agents with its tools and limits.'], why: 'The agents start with only what this task needs.', examples: [sim('Task', 'json', json({ task: 'discharge_plan', bed: BED12.bed, ward: BED12.ward, tools: ['read_ward_facts', 'search_policies'], mode: 'propose_only' }))] },
       { id: 'facts', kind: 'store', label: 'Read the ward facts', does: 'Medicines count, readmission risk, transport', what: ['The tool returns the facts the rules depend on, nothing else.'], why: 'Minimum necessary information: no name or record number is needed to plan a discharge.', examples: [syn('Facts', 'json', json({ regular_medicines: facts.regularMedicines, readmission_risk: facts.readmissionRisk, transport: BED12.transport, planned_discharge: BED12.plannedDischarge }))] },
-      { id: 'policies', kind: 'store', label: 'Search the policies', does: 'Vector search, as in the policy path', what: ['The agent searches the policy collection for discharge and follow-up rules.'], why: 'The plan must follow the hospital’s current policies, so the agent reads them rather than relying on the model’s memory.', examples: [comp('Passages found', 'table', grid(['passage', 'policy', 'cosine'], found.hits.map((h) => [h.passage.id, h.passage.title, f(h.score)])))] },
+      { id: 'policies', kind: 'store', label: 'Search the policies', does: 'Vector search, as in the policy path', what: ['The agent searches the policy collection for discharge and follow-up rules.'], why: 'The plan must follow the hospital’s current policies, so the agent reads them rather than relying on the model’s memory.', examples: [comp('Passages found', 'table', table(['passage', 'policy', 'cosine'], found.hits.map((h) => [h.passage.id, h.passage.title, f(h.score)])))] },
       { id: 'enough', kind: 'decision', label: 'Enough to plan?', does: 'Every fact the rules need is present', branch: { answer: 'No', to: 'Ask the nurse for the missing fact' }, what: ['If a fact is missing (for example the readmission risk was never recorded), the agent asks instead of guessing.'], why: 'A plan built on a guessed fact can pass every rule and still be wrong.' },
       { id: 'out', kind: 'output', label: 'Facts and passages', does: 'To the reasoning agent', what: ['Facts and passages go to the next agent.'], why: 'They are the only context the model will get.' },
     ],

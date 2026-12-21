@@ -1,21 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { table } from './helpers';
+import { REGISTRY } from '.';
+import type { Payload } from '../core/types';
+import { bodyParts, table } from './helpers';
 
-describe('table', () => {
-  it('keeps the plain fixed-width layout when no width is given', () => {
-    expect(table(['a', 'bb'], [['x', 'yy']])).toBe('a  bb\n-  --\nx  yy');
+describe('tables in the raw data', () => {
+  it('are written one line per row and read back cell by cell', () => {
+    const head = ['a', 'what it is'];
+    const rows = [['x', 'two words'], ['long id', '']];
+    expect(table(head, rows)).toBe('a        what it is\n-------  ----------\nx        two words\nlong id');
+    expect(bodyParts(`before\n\n${table(head, rows)}\n\nafter`)).toEqual(['before', { head, rows }, 'after']);
+    expect(bodyParts('no table\n- a list\n--- a line')).toEqual(['no table\n- a list\n--- a line']);
   });
 
-  it('wraps long cells to fit a width without losing or cutting words', () => {
-    const sentence = 'When must a pharmacist review a patient medicines at the bedside?';
-    const lines = table(['check', 'result'], [['text sent on', sentence]], { width: 40 }).split('\n');
-    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(40);
-    const second = lines.slice(2).map((l) => l.slice(14).trim()).join(' ');
-    expect(second).toBe(sentence);
-  });
-
-  it('never narrows a column below its longest word', () => {
-    const out = table(['day', 'date'], [['Mon', '2026-03-16']], { width: 8 });
-    expect(out).toContain('2026-03-16');
+  it.each(REGISTRY)('lose nothing on the way to the screen in $id', async (entry) => {
+    const a = await entry.load();
+    const all: Payload[] = [
+      ...a.scenarios.flatMap((s) => s.steps.flatMap((t) => [t.payload, t.error?.callerReceives])),
+      ...(a.pipelines ?? []).flatMap((p) => p.stages.flatMap((s) => [...(s.explainer?.examples ?? []), ...s.steps.flatMap((x) => x.examples ?? [])])),
+    ].filter((p): p is Payload => !!p);
+    const squash = (t: string) => t.replace(/[\s-]/g, '');
+    all.forEach((p) => {
+      const parts = bodyParts(p.body);
+      expect(squash(parts.map((x) => (typeof x === 'string' ? x : [x.head, ...x.rows].flat().join(''))).join('')), p.title).toBe(squash(p.body));
+      if (p.format === 'table') expect(parts.some((x) => typeof x !== 'string'), `${p.title}: no table found`).toBe(true);
+    });
   });
 });

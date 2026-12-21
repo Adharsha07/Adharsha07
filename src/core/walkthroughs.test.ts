@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { REGISTRY } from '../architectures';
+import { AGENT_STEPS } from '../architectures/agentPlain';
 import { HEALTHCARE_STEPS } from '../architectures/healthcareSteps';
 import { plainKeys, type PlainSteps } from '../architectures/plain';
+import { PREDICTION_STEPS } from '../architectures/predictionPlain';
+import { RAG_STEPS } from '../architectures/ragPlain';
+import { glossParts } from '../data/glossary';
 import { TOOLS } from '../data/tools';
 import { cameraFor, findEdge, findNode, LEGIBLE, nodeSize, stepLabel, type Rect } from './graph';
 import { readMs, stepMs } from './pace';
 import type { Architecture, Step } from './types';
 
-const STEPS: Record<string, PlainSteps> = { healthcare: HEALTHCARE_STEPS };
+const STEPS: Record<string, PlainSteps> = { healthcare: HEALTHCARE_STEPS, rag: RAG_STEPS, prediction: PREDICTION_STEPS, agent: AGENT_STEPS };
 const allSteps = (a: Architecture) => a.scenarios.flatMap((s) => s.steps.map((step) => ({ step, sc: s, at: `${s.id}: ${step.title}` })));
 const boxOf = (a: Architecture, id: string): Rect => {
   const n = findNode(a, id)!;
@@ -79,6 +83,19 @@ describe.each(REGISTRY)('walkthroughs of $id', (entry) => {
       const source = [step.title, step.caption, step.payload?.body, step.error?.cause, sameRun(a, at)].join(' ');
       numbers(`${p!.title} ${p!.text}`).forEach((n) => expect(source.includes(n), `${at}: where does ${n} come from?`).toBe(true));
     });
+  });
+
+  it('says it in everyday words: no glossary term without its explanation', async () => {
+    const a = await entry.load();
+    const texts = [
+      ['summary', a.plain ?? ''],
+      ...a.zones.map((z) => [z.id, z.plain ?? '']),
+      ...a.nodes.flatMap((n) => (n.layers ? [[n.id, `${n.layers.title ?? ''}. ${n.layers.plain} ${n.layers.like}`]] : [])),
+      ...a.scenarios.flatMap((s) => (s.plain ? [[s.id, `${s.plain.title}. ${s.plain.blurb}`]] : [])),
+      ...allSteps(a).flatMap(({ step, at }) => (step.plain ? [[at, `${step.plain.title}. ${step.plain.text} ${step.plain.moves ?? ''}`]] : [])),
+    ];
+    const found = texts.flatMap(([at, t]) => glossParts(t).filter((p) => p.term).map((p) => `${at}: ${p.text}`));
+    expect(found).toEqual([]);
   });
 
   it('has no everyday text that no step uses', async () => {

@@ -32,29 +32,37 @@ export function wrap(text: string, width: number): string[] {
   return out;
 }
 
-/**
- * Render rows as a fixed-width text table. With `width`, the widest columns are narrowed until the table fits and
- * longer cells continue on the next line, so nothing is hidden in a narrow panel.
- */
-export function table(head: string[], rows: (string | number)[][], opts: { width?: number } = {}): string {
+/** Rows as a plain-text table, one line per row. The panel shows it as a real table (see ui/Payload.tsx). */
+export function table(head: string[], rows: (string | number)[][]): string {
   const all = [head, ...rows.map((r) => r.map(String))];
   const widths = head.map((_, i) => Math.max(...all.map((r) => r[i].length)));
-  if (opts.width) {
-    // never narrow a column below its longest single word, so words and dates are not cut in half
-    const floors = head.map((_, i) => Math.max(...all.map((r) => Math.max(...r[i].split(' ').map((w) => w.length)))));
-    const gaps = 2 * (widths.length - 1);
-    for (;;) {
-      if (widths.reduce((a, b) => a + b, 0) + gaps <= opts.width) break;
-      const room = widths.map((w, i) => (w > floors[i] ? w : 0));
-      const widest = room.indexOf(Math.max(...room));
-      if (room[widest] === 0) break;
-      widths[widest]--;
-    }
-  }
-  const line = (r: string[]) => {
-    const cells = r.map((c, i) => wrap(c, widths[i]));
-    const height = Math.max(...cells.map((c) => c.length));
-    return Array.from({ length: height }, (_, k) => cells.map((c, i) => (c[k] ?? '').padEnd(widths[i])).join('  ').trimEnd()).join('\n');
-  };
+  const line = (r: string[]) => r.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd();
   return [line(all[0]), widths.map((w) => '-'.repeat(w)).join('  '), ...all.slice(1).map(line)].join('\n');
+}
+
+/** A payload body cut into running text and the tables in it, so the tables can be laid out for any screen width. */
+export function bodyParts(body: string): (string | { head: string[]; rows: string[][] })[] {
+  const lines = body.split('\n');
+  const parts: (string | { head: string[]; rows: string[][] })[] = [];
+  let text: string[] = [];
+  const flush = () => {
+    if (text.some((l) => l.trim())) parts.push(text.join('\n').replace(/^\n+|\s+$/g, ''));
+    text = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^-+(  -+)+$/.test(lines[i + 1] ?? '')) {
+      text.push(lines[i]);
+      continue;
+    }
+    // the row of dashes says where each column starts
+    const starts = [...lines[i + 1].matchAll(/-+/g)].map((m) => m.index);
+    const cells = (l: string) => starts.map((s, k) => l.slice(s, starts[k + 1]).trim());
+    const head = cells(lines[i]);
+    const rows: string[][] = [];
+    for (i += 2; i < lines.length && lines[i].trim(); i++) rows.push(cells(lines[i]));
+    flush();
+    parts.push({ head, rows });
+  }
+  flush();
+  return parts;
 }

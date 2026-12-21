@@ -233,7 +233,7 @@ export const HEALTHCARE_STEPS: PlainSteps = {
   },
   'analytics: Validate the output': {
     title: 'Do the numbers match the table?',
-    text: 'The checker traces every number in the text back to the table. They all match, and the hidden group isn’t mentioned.',
+    text: 'The checker compares every number in the text with the table. They all match, and the hidden group isn’t mentioned.',
     data: 'Each row is one check and its result.',
   },
 
@@ -446,7 +446,7 @@ export const HEALTHCARE_STEPS: PlainSteps = {
   'Index the approved policies': {
     title: 'Fill the policy library',
     text: 'Each approved policy is cut into short passages and stored with its version and owner, ready to be searched by meaning.',
-    data: 'One row per passage: which policy it is from, which version, who owns it, and since when it counts.',
+    data: 'One row per policy: how many passages it was cut into, which version it is, who owns it, and since when it counts.',
   },
   'Publish governed warehouse views': {
     title: 'Prepare safe tables of numbers',

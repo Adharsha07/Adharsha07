@@ -8,6 +8,10 @@ describe.each(REGISTRY)('architecture $id', (entry) => {
     const a = await entry.load();
     expect(validateArchitecture(a)).toEqual([]);
   });
+  it('is called the same on its tab and on its page', async () => {
+    const a = await entry.load();
+    expect({ name: a.name, short: a.short }).toEqual({ name: entry.name, short: entry.short });
+  });
   it('has a successful run and a failed or ambiguous run that ends with an error step', async () => {
     const a = await entry.load();
     expect(a.scenarios.some((s) => s.kind === 'success')).toBe(true);
