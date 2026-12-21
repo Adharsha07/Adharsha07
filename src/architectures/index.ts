@@ -12,10 +12,10 @@ export interface ArchEntry {
  * See README: "Add an architecture".
  */
 export const REGISTRY: ArchEntry[] = [
+  { id: 'healthcare', short: 'Healthcare AI assistant', blurb: 'Role-aware assistant with PHI guardrails, intent routing, five capabilities and human review', load: () => import('./healthcare').then((m) => m.default()) },
   { id: 'rag', short: 'RAG with citations', blurb: 'Answers questions from indexed docs and cites sources', load: () => import('./rag').then((m) => m.default()) },
   { id: 'prediction', short: 'Prediction service', blurb: 'Trains, evaluates, deploys and serves a model with uncertainty', load: () => import('./prediction').then((m) => m.default()) },
   { id: 'agent', short: 'Agent workflow (from README)', blurb: 'Inferred from the portfolio README: policy retrieval, forecast, human approval', load: () => import('./agent').then((m) => m.default()) },
-  { id: 'healthcare', short: 'Healthcare AI assistant', blurb: 'Role-aware assistant with PHI guardrails, intent routing, five capabilities and human review', load: () => import('./healthcare').then((m) => m.default()) },
 ];
 
 const cache = new Map<string, Promise<Architecture>>();

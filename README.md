@@ -73,7 +73,7 @@ src/
   data/          synthetic data only: docs corpus, delivery orders, policies, a fictional hospital
   sim/           simulation logic: tokenizer, chunker, BM25, embeddings, fusion, logistic regression, metrics, identifier redaction, intent routing, governed queries, forecasting, text cleaning
   architectures/ one definition per architecture: components, connections, lessons, scenarios
-  ui/            diagram, controls, inspector, the stages view and interactive widgets (no architecture-specific logic except widgets)
+  ui/            diagram, controls, inspector, the stages view, the segment overview and tour, and interactive widgets (no architecture-specific logic except widgets)
 ```
 
 Rules of thumb: `core/`, `data/` and `sim/` never import from `ui/`; lesson text lives in the architecture definitions, and the only topic-specific UI is the optional widgets; an architecture definition is plain data (plus calls into `sim/` to compute example payloads), so the same diagram, inspector and playback controls render every architecture.
@@ -110,6 +110,7 @@ Rules of thumb: `core/`, `data/` and `sim/` never import from `ui/`; lesson text
    - Shapes and labels: `kind` picks the shape (`store`, `model`, `client`, `source`, `decision`; anything else is a rounded box). A `label` may contain `\n` for a second line, and a component can set `w` and `h`. An edge can set `via` waypoints, `quiet` for a dotted side channel and `tag` for a word such as Yes or No drawn on the line.
    - Optional `layers` on a component or a stage: the same idea told twice, `plain` (in plain words), `like` (an everyday comparison) and `technical`, with an optional plain `title` and `icon`. With a `title`, the map box shows it above the technical name. Once one component has layers, the tests require every component and stage to have both, and words listed in `src/data/glossary.ts` become tappable in the technical text, each with its own plain and technical meaning.
    - Optional `pipelines`: simplified views, one per main path, each a list of stages, each a small flowchart of boxes (`input`, `step`, `decision` with a side `branch`, `store`, `model`, `output`) with what happens, why, worked examples and a warning. When present, a **System map | Stages** switch appears and the view opens at `#/<id>/stages/<path>/<stage>/<box>`.
+   - Optional `segments`: the whole system split into a few numbered parts, each with a plain sentence, the technical version, what goes in and what comes out. When present, the architecture opens on a **Start here** page, gets a tour that zooms the map to one segment at a time, numbers its bands on the map (a zone can add a `plain` name) and shows a “you are here” strip during walkthroughs. The tests require every component to be in exactly one segment.
 3. **Register it** with one line in `REGISTRY` in `src/architectures/index.ts` (definitions load lazily, so an extra architecture costs nothing on first load):
 
    ```ts

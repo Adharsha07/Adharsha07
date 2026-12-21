@@ -1,3 +1,4 @@
+import { HEALTHCARE_SEGMENTS } from './healthcareSegments';
 import type { Architecture, EdgeDef, NodeDef, Payload, Scenario, Step, Trust, Zone } from '../core/types';
 import { nodeSize } from '../core/graph';
 import { ACCESS, BED12, DISCHARGE_LETTER, MIN_CELL, MODULES, PATIENT, PHI_ACCESS, ROLES, arrivalsHistory, type ModuleId, type Role } from '../data/healthData';
@@ -14,6 +15,11 @@ import { NODE_LAYERS, STAGE_LAYERS } from './healthcareLayers';
 
 /** The inspector shows about 44 monospaced characters without scrolling, so payload tables wrap to that width. */
 const grid = (head: string[], rows: (string | number)[][]) => table(head, rows, { width: 44 });
+
+/** Plain names of the wide bands. The small single-box bands keep their technical name only: the box says the rest. */
+const BAND_NAMES: Record<string, string> = {
+  'z-staff': 'People ask', 'z-door': 'Front door', 'z-route': 'Router', 'z-mod': 'The work', 'z-safe': 'Safety checks', 'z-eval': 'Marking the AI',
+};
 
 /**
  * The fourth architecture. The components and connections come from a flowchart supplied by the user ("Unified
@@ -40,10 +46,10 @@ export default function buildHealthcare(): Architecture {
     person('managers', 'Hospital Managers', 'aggregates only', C[3]),
 
     mk('ui', 'Unified Healthcare\nAI Assistant', 'web app', 'client', 'z-ui', C[0], Y.S, ['request'], { w: 190, h: H }),
-    mk('api', 'FastAPI / Django', 'API', 'service', 'z-pipe', C[1], Y.S, ['request'], { w: 190, h: H }),
-    mk('sec', 'Authentication, RBAC\nand PHI Guardrails', 'safety layer 1', 'ops', 'z-pipe', C[2], Y.S, ['request', 'ops'], { w: 220, h: H }),
-    mk('lg', 'LangGraph\nOrchestrator', 'state graph', 'process', 'z-pipe', C[3], Y.S, ['request'], { w: 190, h: H }),
-    mk('route', 'Identify\nUser Intent', 'decision', 'decision', 'z-pipe', C[4], Y.S, ['request'], { w: 200, h: H }),
+    mk('api', 'FastAPI / Django', 'API', 'service', 'z-door', C[1], Y.S, ['request'], { w: 190, h: H }),
+    mk('sec', 'Authentication, RBAC\nand PHI Guardrails', 'safety layer 1', 'ops', 'z-door', C[2], Y.S, ['request', 'ops'], { w: 220, h: H }),
+    mk('lg', 'LangGraph\nOrchestrator', 'state graph', 'process', 'z-route', C[3], Y.S, ['request'], { w: 190, h: H }),
+    mk('route', 'Identify\nUser Intent', 'decision', 'decision', 'z-route', C[4], Y.S, ['request'], { w: 200, h: H }),
 
     mk('knowledge', 'Clinical Knowledge\nAssistant', 'policy answers', 'process', 'z-mod', C[0], Y.M, ['request'], { w: 190, h: H }),
     mk('workflow', 'Agentic Workflow\nAutomation', 'multi-step tasks', 'process', 'z-mod', C[1], Y.M, ['request'], { w: 190, h: H }),
@@ -89,7 +95,8 @@ export default function buildHealthcare(): Architecture {
   const zones: Zone[] = [
     zoneFor('z-staff', 'Staff', 'public', ['doctors', 'nurses', 'analysts', 'managers']),
     zoneFor('z-ui', 'App', 'public', ['ui'], { l: 53 }),
-    zoneFor('z-pipe', 'API and orchestration', 'internal', ['api', 'sec', 'lg', 'route']),
+    zoneFor('z-door', 'API and security', 'internal', ['api', 'sec'], { r: 18 }),
+    zoneFor('z-route', 'Orchestration', 'internal', ['lg', 'route'], { l: 22 }),
     zoneFor('z-mod', 'AI modules', 'internal', ['knowledge', 'workflow', 'analytics', 'documents', 'forecast']),
     column('z-chroma', 'Policy store', 'restricted', 'chroma'),
     column('z-agents', 'Agent runtime', 'internal', 'agents'),
@@ -613,8 +620,9 @@ export default function buildHealthcare(): Architecture {
       'The role table, the thresholds and the policy wording are examples. They are not clinical, legal or compliance guidance, and nothing here is medical advice.',
     ],
     size: { w: 1352, h: 1040 },
-    zones, nodes, edges,
+    zones: zones.map((z) => ({ ...z, plain: BAND_NAMES[z.id] })), nodes, edges,
     scenarios: [policy, analytics, forecast, documents, workflow, denied, unclear, blocked, prepare, auditOps, evaluation],
+    segments: HEALTHCARE_SEGMENTS,
     data: {},
     defaultScenario: 'policy',
     // every stage carries its plain-English and technical layers (see healthcareLayers.ts)

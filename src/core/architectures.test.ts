@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REGISTRY } from '../architectures';
-import { nodeSize, validateArchitecture } from './graph';
+import { nodeSize, segmentOfStep, validateArchitecture } from './graph';
 import type { Layers } from './types';
 
 describe.each(REGISTRY)('architecture $id', (entry) => {
@@ -63,6 +63,15 @@ describe.each(REGISTRY)('architecture $id', (entry) => {
       both(s.id, s.layers);
       expect(Boolean(s.layers?.title && s.layers.tech), `${s.id}: a stage needs a plain title and a technical name`).toBe(true);
     });
+  });
+  it('segments, if present, cover every component once, in both layers, and never split a band', async () => {
+    const a = await entry.load();
+    if (!a.segments) return;
+    expect(a.segments.flatMap((s) => s.nodes).sort()).toEqual(a.nodes.map((n) => n.id).sort());
+    a.segments.forEach((s) => [s.title, s.tech, s.short, s.shortTech, s.example, s.goesIn, s.comesOut, s.plain, s.like, s.technical].forEach((t) => expect(t.trim(), s.id).not.toBe('')));
+    a.zones.forEach((z) => expect(a.segments!.filter((s) => a.nodes.some((n) => n.zone === z.id && s.nodes.includes(n.id))), z.id).toHaveLength(1));
+    // the "you are here" strip always knows where a step is
+    a.scenarios.forEach((sc) => sc.steps.forEach((st) => expect(segmentOfStep(a, st), `${sc.id}: ${st.title}`).toBeGreaterThanOrEqual(0)));
   });
   it('names only interactive widgets that are registered', async () => {
     await import('../ui/widgets');

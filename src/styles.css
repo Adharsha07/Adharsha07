@@ -524,3 +524,116 @@ svg.chart text { font: 11px var(--sans); fill: var(--ink-2); }
 .gk { display: block; font: 700 10.5px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: #9fe0d8; }
 .gk.tech { color: #c3c9d6; }
 .stg-note { margin-top: -2px; }
+
+/* ---------- segments: numbered bands on the map ---------- */
+.band-label circle { fill: var(--ink); }
+.band-n { font: 700 11.5px var(--sans); fill: #fff; }
+.band-text { paint-order: stroke; stroke: #fdfbf7; stroke-width: 7px; stroke-linejoin: round; }
+.band-text.trust-public { stroke: #f9efe7; } .band-text.trust-external { stroke: #f2edee; } .band-text.trust-restricted { stroke: #f9f1e1; }
+.band-plain { font: 700 13.5px var(--sans); fill: var(--ink); }
+.band-tech { font: 500 10.5px var(--sans); fill: var(--ink-2); }
+.zone { transition: opacity 0.25s; }
+.zone.faded, .faded-band { opacity: 0.22; }
+.zone.in-seg rect { stroke: var(--ink); stroke-width: 2.4; stroke-dasharray: none; fill: #fff; }
+.diagram.zoomed { min-width: 0; }
+.diagram.zoomed .node.faded { opacity: 0.2; }
+.diagram.zoomed .edge.faded { opacity: 0.08; }
+
+/* ---------- segments: the strip of seven ---------- */
+.seg-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; }
+.seg-strip-k { font: 700 11px var(--sans); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.seg-strip-name { display: none; }
+.seg-strip ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.seg-strip li { position: relative; display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); }
+.seg-strip li:not(:last-child)::after { content: '→'; position: absolute; right: -15px; top: 50%; transform: translateY(-50%); }
+.seg-strip li:nth-last-child(2)::after { content: '·' !important; }
+.seg-strip .n { width: 21px; height: 21px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1.5px solid var(--line-strong); background: var(--paper-2); }
+.seg-strip li.offline .n { border-style: dashed; }
+.seg-strip li.seen { color: var(--ink); }
+.seg-strip li.seen .n { background: #d3e9e6; border-color: var(--request); }
+.seg-strip li.on { color: var(--ink); font-weight: 700; }
+.seg-strip li.on .n { background: var(--request); border-color: var(--request); color: #fff; }
+.seg-strip button { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--line-strong); background: var(--paper-2); border-radius: 999px; padding: 4px 11px 4px 5px; font-weight: 600; min-height: 34px; }
+.seg-strip button:hover { border-color: var(--ink); }
+.seg-strip li.on button { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+
+/* ---------- segments: start here ---------- */
+.start { flex: 1; width: 100%; max-width: 1080px; margin: 0 auto; padding: 22px 24px 32px; }
+.start h2 { font-size: 28px; }
+.start-lead { font-size: 17px; max-width: 68ch; margin: 10px 0 14px; }
+.start-act { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.seg-list { list-style: none; margin: 0; padding: 0; }
+.seg-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding-bottom: 12px; position: relative; }
+.seg-list li:not(:last-child)::before { content: ''; position: absolute; left: 19px; top: 40px; bottom: 0; width: 2px; background: var(--ink); }
+.seg-list li:nth-last-child(2)::before { background: none; border-left: 2px dashed var(--line-strong); }
+.seg-num { width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; font: 700 19px var(--serif); }
+.offline .seg-num { background: var(--paper-2); color: var(--ink); border: 2px dashed var(--ink); }
+.seg-card { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: 8px 22px; align-items: center; background: var(--paper-2); border: 1.5px solid var(--line-strong); border-radius: 12px; padding: 12px 16px; }
+.seg-list li.offline .seg-card { border-style: dashed; }
+.seg-card h3 { font-size: 20px; }
+.seg-card p { margin: 0; }
+.seg-card .tech-chip { margin: 4px 0 6px; }
+.seg-card .seg-short { font-size: 16px; }
+.seg-card .seg-tech { font-size: 13.5px; color: var(--ink-2); margin-top: 3px; }
+.seg-eg { font-size: 14px; background: #e3f1ef; border-radius: 9px; padding: 8px 11px; }
+.seg-eg b { display: block; font-size: 12px; color: var(--request-ink); }
+.start-idea { margin: 10px 0 0 54px; background: #fbefd9; border-radius: 12px; padding: 14px 18px; }
+.start-idea h3 { font-size: 18px; margin-bottom: 4px; }
+.start-idea p { margin: 0; max-width: 72ch; }
+
+/* ---------- segments: the tour ---------- */
+.seg-io { margin: 0; display: flex; align-items: stretch; gap: 10px; font-size: 14.5px; }
+.seg-io > span { flex: 1; background: var(--paper-2); border: 1.5px solid var(--line-strong); border-radius: 10px; padding: 8px 12px; }
+.seg-io > span.mid { flex: 0 1 auto; background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.seg-io b { display: block; font-size: 12px; opacity: 0.75; }
+.seg-io i { align-self: center; font-style: normal; font-weight: 700; }
+.seg-boxes { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.seg-boxes button { width: 100%; text-align: left; border: 1.5px solid var(--line-strong); background: #fff; border-radius: 9px; padding: 7px 11px; }
+.seg-boxes button:hover { border-color: var(--ink); }
+.seg-boxes b, .seg-boxes span { display: block; }
+.seg-boxes span { font: 500 12px var(--mono); color: var(--ink-2); }
+.seg-nav { display: flex; gap: 8px; justify-content: space-between; padding: 10px 14px; border-top: 1.5px solid var(--ink); background: var(--paper-3); }
+
+/* leave room for the page header, so the Next button is on screen from the start */
+.tour .panel { max-height: calc(100vh - 158px); }
+.seg-nav .btn { white-space: nowrap; }
+
+@media (max-width: 999px) {
+  .seg-strip.as-nav { overflow-x: auto; }
+  .seg-strip.as-nav ol { flex-wrap: nowrap; }
+  .tour .diagram-wrap { max-height: none; }
+  .tour .diagram.zoomed { min-width: 0; }
+  .tour .panel { max-height: none; }
+  .seg-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; }
+  .tour ~ .foot { padding-bottom: 84px; }
+  .start { padding: 14px 12px 24px; }
+  .start h2 { font-size: 23px; }
+  .start-lead { font-size: 16px; }
+}
+@media (max-width: 760px) {
+  .seg-strip:not(.as-nav) .t { display: none; }
+  .seg-strip-name { display: inline; }
+  .seg-strip-pre { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .seg-strip:not(.as-nav) { flex-wrap: nowrap; gap: 9px; }
+  .seg-strip:not(.as-nav) ol { flex-wrap: nowrap; gap: 13px; }
+  .seg-strip:not(.as-nav) li:not(:last-child)::after { right: -12px; font-size: 11px; }
+  .seg-strip-k { order: 1; text-transform: none; letter-spacing: 0; font-size: 13px; white-space: nowrap; color: var(--ink); }
+  /* a wide segment scrolls sideways at a readable size instead of shrinking */
+  .tour .diagram.zoomed { min-width: calc(var(--view-w) * 0.62px); }
+  .seg-strip.as-nav li:not(.on) .t { display: none; }
+  .seg-strip.as-nav button { white-space: nowrap; font-size: 13px; padding-right: 9px; }
+  .seg-strip.as-nav li:not(.on) button { padding: 4px 3px; }
+  .seg-strip.as-nav ol { gap: 3px; }
+  .seg-strip.as-nav li::after { display: none; }
+  .seg-list li { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
+  .seg-num { width: 30px; height: 30px; font-size: 15px; }
+  .seg-list li:not(:last-child)::before { left: 14px; top: 30px; }
+  .seg-card { grid-template-columns: minmax(0, 1fr); padding: 11px 13px; }
+  .seg-card .btn { justify-self: start; }
+  .start-idea { margin-left: 0; }
+  .seg-io { gap: 6px; font-size: 14px; }
+  .seg-io > span { padding: 7px 10px; }
+  .seg-io > span.mid, .seg-io > span.mid + i { display: none; }
+  .seg-nav { padding: 8px 10px; }
+  .seg-nav .btn { font-size: 14px; }
+}

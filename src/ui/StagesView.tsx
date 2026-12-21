@@ -6,12 +6,13 @@ import { LayerBlocks, TechChip } from './Layers';
 
 const KIND_LABEL: Record<StageStepKind, string> = { input: 'Input', step: 'Step', decision: 'Decision', store: 'Database', model: 'Model', output: 'Output' };
 
-/** Switch between the full system map and the simplified stages. */
-export function ViewSwitch({ view, label, onMap, onStages }: { view: 'map' | 'stages'; label: string; onMap: () => void; onStages: () => void }) {
+/** Switch between the overview, the full system map and the simplified stages. */
+export function ViewSwitch({ view, onStart, onMap, onStages }: { view: 'start' | 'map' | 'stages'; onStart?: () => void; onMap: () => void; onStages?: () => void }) {
   return (
     <div className="view-switch" role="group" aria-label="View">
+      {onStart && <button className={view === 'start' ? 'on' : ''} aria-pressed={view === 'start'} onClick={onStart}>Start here</button>}
       <button className={view === 'map' ? 'on' : ''} aria-pressed={view === 'map'} onClick={onMap}>System map</button>
-      <button className={view === 'stages' ? 'on' : ''} aria-pressed={view === 'stages'} onClick={onStages}>{label} <span className="vs-hint">simple</span></button>
+      {onStages && <button className={view === 'stages' ? 'on' : ''} aria-pressed={view === 'stages'} onClick={onStages}>Stages</button>}
     </div>
   );
 }
@@ -36,7 +37,7 @@ export function resolvePos(paths: Pipeline[], raw: StagePos): { pipeline: Pipeli
   return { pipeline, stage, si, step: stage.steps[ti], ti };
 }
 
-export default function StagesView({ arch, paths, pos, onPos, onMap }: { arch: Architecture; paths: Pipeline[]; pos: StagePos; onPos: (p: StagePos) => void; onMap: (scenario?: string) => void }) {
+export default function StagesView({ arch, paths, pos, onPos, onMap, onStart }: { arch: Architecture; paths: Pipeline[]; pos: StagePos; onPos: (p: StagePos) => void; onMap: (scenario?: string) => void; onStart?: () => void }) {
   const { pipeline, stage, si, step, ti } = resolvePos(paths, pos);
   const P = pipeline.id;
   const panelRef = useRef<HTMLElement>(null);
@@ -80,7 +81,7 @@ export default function StagesView({ arch, paths, pos, onPos, onMap }: { arch: A
         <div className="scenario-bar">
           <div className="scn-head">
             <h2>Each path, stage by stage</h2>
-            <ViewSwitch view="stages" label="Stages" onMap={() => onMap()} onStages={() => undefined} />
+            <ViewSwitch view="stages" onStart={onStart} onMap={() => onMap()} onStages={() => undefined} />
           </div>
           <p className="scn-blurb">The system map shows every component at once. Here each capability is followed as its own path, broken into simple stages, each with a flowchart. Pick a path, then a stage, then any box.</p>
           <div className="scn-chips path-chips" role="group" aria-label="Paths">

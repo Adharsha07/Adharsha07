@@ -5,6 +5,8 @@ import { loadArchitecture, REGISTRY } from './architectures';
 import Diagram, { Legend } from './ui/Diagram';
 import Controls, { Caption } from './ui/Controls';
 import { NodePanel, StepPanel } from './ui/Inspector';
+import { SegmentTour, StartHere } from './ui/Segments';
+import { SegmentStrip } from './ui/SegmentStrip';
 import StagesView, { ViewSwitch, type StagePos } from './ui/StagesView';
 
 const KIND_ICON: Record<Scenario['kind'], string> = { success: '✓', failure: '✕', ambiguous: '◐', ops: '⌕', build: '⚙' };
@@ -12,6 +14,11 @@ const KIND_LABEL: Record<Scenario['kind'], string> = { success: 'Success', failu
 
 /** The route segment that opens an architecture's simplified stages view instead of a scenario. */
 const STAGES = 'stages';
+
+/** The overview that splits the system into numbered segments. It is also what #/<architecture> opens, when there is one. */
+const START = 'start';
+/** #/<architecture>/tour/<segment>: one segment at a time. */
+const TOUR = 'tour';
 
 /** #/<architecture>/<scenario>, or #/<architecture>/stages/<path>/<stage>/<box> */
 function parseHash() {
@@ -54,20 +61,30 @@ export default function App() {
     window.history.replaceState(null, '', `#/${archId}/${STAGES}/${p.path}/${p.stage}/${p.step}`);
   }, [archId]);
 
+  const go = (to: string) => {
+    window.location.hash = `/${arch?.id ?? archId}/${to}`;
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <div className="app">
       <Header archId={archId} arch={arch} onArch={(id) => { setScenarioId(''); window.location.hash = `/${id}`; }} />
       {error && <main className="loading" role="alert">Could not load this architecture: {error}</main>}
       {!arch && !error && <main className="loading" aria-busy="true">Loading architecture…</main>}
-      {arch && arch.pipelines?.length && scenarioId === STAGES ? (
-        <StagesView key={`${arch.id}-stages`} arch={arch} paths={arch.pipelines} pos={pos} onPos={movePos} onMap={(scn) => { window.location.hash = `/${arch.id}${scn ? `/${scn}` : ''}`; }} />
+      {arch && arch.segments && (scenarioId === START || scenarioId === '') ? (
+        <StartHere arch={arch} segments={arch.segments} go={go} />
+      ) : arch && arch.segments && scenarioId === TOUR ? (
+        <SegmentTour arch={arch} segments={arch.segments} id={pos.path} go={go} />
+      ) : arch && arch.pipelines?.length && scenarioId === STAGES ? (
+        <StagesView key={`${arch.id}-stages`} arch={arch} paths={arch.pipelines} pos={pos} onPos={movePos} onMap={(scn) => go(scn ?? arch.defaultScenario)} onStart={arch.segments ? () => go(START) : undefined} />
       ) : arch && (
         <Explorer
           key={arch.id}
           arch={arch}
           scenarioId={arch.scenarios.some((s) => s.id === scenarioId) ? scenarioId : arch.defaultScenario}
           onScenario={(id) => { setScenarioId(id); window.history.replaceState(null, '', `#/${arch.id}/${id}`); }}
-          onStages={arch.pipelines?.length ? () => { window.location.hash = `/${arch.id}/${STAGES}`; } : undefined}
+          onStages={arch.pipelines?.length ? () => go(STAGES) : undefined}
+          onStart={arch.segments ? () => go(START) : undefined}
         />
       )}
       <footer className="foot">
@@ -110,7 +127,7 @@ function Header({ archId, arch, onArch }: { archId: string; arch: Architecture |
   );
 }
 
-function Explorer({ arch, scenarioId, onScenario, onStages }: { arch: Architecture; scenarioId: string; onScenario: (id: string) => void; onStages?: () => void }) {
+function Explorer({ arch, scenarioId, onScenario, onStages, onStart }: { arch: Architecture; scenarioId: string; onScenario: (id: string) => void; onStages?: () => void; onStart?: () => void }) {
   const scenario = arch.scenarios.find((s) => s.id === scenarioId)!;
   const reduced = useReducedMotion();
   const player = usePlayer(scenario);
@@ -166,7 +183,7 @@ function Explorer({ arch, scenarioId, onScenario, onStages }: { arch: Architectu
           <div className="scn-head">
             <h2>{arch.short}</h2>
             <span className="muted small">{arch.stack.slice(0, 5).join(' · ')}</span>
-            {onStages && <ViewSwitch view="map" label="Stages" onMap={() => undefined} onStages={onStages} />}
+            {(onStages || onStart) && <ViewSwitch view="map" onStart={onStart} onMap={() => undefined} onStages={onStages} />}
           </div>
           <div className="scn-chips" role="group" aria-label="Scenarios">
             {arch.scenarios.map((s) => (
@@ -182,6 +199,7 @@ function Explorer({ arch, scenarioId, onScenario, onStages }: { arch: Architectu
         <Legend filter={filter} onFilter={setFilter} arch={arch} />
         <div className="dock" ref={dockRef}>
           <Controls player={driven} scenario={scenario} />
+          {arch.segments && <SegmentStrip arch={arch} segments={arch.segments} steps={scenario.steps} index={driven.index} />}
           <Caption step={driven.step} scenario={scenario} index={driven.index} />
           <div className="diagram-card">
             <button className="zoom-btn" onClick={() => setZoomPref(!zoom)} aria-pressed={zoom} title="On narrow screens: switch between the whole map and a readable size">

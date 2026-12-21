@@ -17,6 +17,8 @@ export type Trust = 'public' | 'internal' | 'restricted' | 'external';
 export interface Zone {
   id: string;
   label: string;
+  /** Plain name of the band, shown bold on the map when the architecture has segments; `label` follows it. */
+  plain?: string;
   trust: Trust;
   /** Rectangle in diagram units. */
   x: number;
@@ -45,6 +47,26 @@ export interface Layers {
   like: string;
   /** "Technical": the same idea in the field's terms. Words in the glossary become tappable here. */
   technical: string;
+}
+
+/** A numbered part of the whole system, small enough to learn in one go. The order in the array is the number. */
+export interface Segment extends Layers {
+  id: string;
+  icon: string;
+  title: string;
+  /** Technical name shown under the title. */
+  tech: string;
+  /** One plain sentence, and the technical version, for the overview page. */
+  short: string;
+  shortTech: string;
+  /** What happens here to the one question the overview follows. */
+  example: string;
+  /** Component ids. Every component belongs to exactly one segment. */
+  nodes: string[];
+  goesIn: string;
+  comesOut: string;
+  /** Not part of answering a question: runs before or after. */
+  offline?: boolean;
 }
 
 export interface NodeDef {
@@ -256,6 +278,8 @@ export interface Architecture<D = unknown> {
   defaultScenario: string;
   /** Optional simplified view: each main path broken into stages, each stage with its own flowchart. */
   pipelines?: Pipeline[];
+  /** Optional overview: the system split into numbered segments (Start here page, tour, map bands). */
+  segments?: Segment[];
 }
 
 export const PHASE_META: Record<Phase, { label: string; short: string; blurb: string }> = {

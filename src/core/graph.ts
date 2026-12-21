@@ -175,3 +175,10 @@ export function validateArchitecture(a: Architecture): string[] {
   });
   return errs;
 }
+
+/** Index of the segment a step happens in: where the data arrives, or the component at work. -1 when there is none. */
+export function segmentOfStep(arch: Architecture, step: Step): number {
+  const e = step.edge ? findEdge(arch, step.edge) : undefined;
+  const at = e ? (step.reverse ? e.from : e.to) : step.focus?.at(-1);
+  return at ? (arch.segments ?? []).findIndex((s) => s.nodes.includes(at)) : -1;
+}

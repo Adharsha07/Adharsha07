@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
-import type { Architecture, EdgeDef, NodeDef, Phase, Step } from '../core/types';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import type { Architecture, EdgeDef, NodeDef, Phase, Segment, Step, Zone } from '../core/types';
 import { PHASE_META } from '../core/types';
 import { boundaryOf, DECISION_CUT, edgePoints, findEdge, labelPoint, nodeSize, pathOf, stepFocus } from '../core/graph';
 
@@ -13,9 +13,13 @@ interface Props {
   reduced: boolean;
   /** Show the whole map at once (narrow screens); otherwise the diagram keeps a readable size and scrolls. */
   fit?: boolean;
+  /** Show one segment: zoom to its components and grey out the rest. */
+  segment?: Segment;
 }
 
 const PHASES: Phase[] = ['ahead', 'request', 'background', 'ops'];
+/** With segments, a band says its trust level in plain words as well. */
+const TRUST_BOTH = { public: 'unchecked (untrusted)', restricted: 'private (restricted)', external: 'outside (external)', internal: '' } as const;
 const TRUST_SUFFIX = { public: 'UNTRUSTED', restricted: 'RESTRICTED DATA', external: 'EXTERNAL', internal: '' } as const;
 
 function NodeShape({ n }: { n: NodeDef }) {
@@ -54,6 +58,39 @@ function NodeShape({ n }: { n: NodeDef }) {
   }
 }
 
+/** Zoom window for a segment: its bands with some context around them, never flatter than 2.6 : 1. */
+function windowOf(arch: Architecture, seg: Segment) {
+  const PAD = 34;
+  const ids = new Set(seg.nodes);
+  const zs = arch.zones.filter((z) => arch.nodes.some((n) => n.zone === z.id && ids.has(n.id)));
+  let x0 = Math.max(0, Math.min(...zs.map((z) => z.x)) - PAD);
+  let x1 = Math.min(arch.size.w, Math.max(...zs.map((z) => z.x + z.w)) + PAD);
+  let y0 = Math.max(0, Math.min(...zs.map((z) => z.y)) - PAD);
+  let y1 = Math.min(arch.size.h, Math.max(...zs.map((z) => z.y + z.h)) + PAD);
+  const grow = (lo: number, hi: number, want: number, max: number): [number, number] => {
+    const size = Math.min(max, Math.max(hi - lo, want));
+    const at = Math.min(max - size, Math.max(0, (lo + hi) / 2 - size / 2));
+    return [at, at + size];
+  };
+  [y0, y1] = grow(y0, y1, (x1 - x0) / 2.6, arch.size.h);
+  [x0, x1] = grow(x0, x1, (y1 - y0) * 1.6, arch.size.w);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+function BandLabel({ z, n }: { z: Zone; n: number }) {
+  const small = [z.label, TRUST_BOTH[z.trust]].filter(Boolean).join(' · ');
+  return (
+    <g className="band-label" aria-hidden="true" transform={`translate(${z.x + 18} ${z.y + 16})`}>
+      <circle r="9.5" />
+      <text className="band-n" textAnchor="middle" y="4">{n}</text>
+      <text className={`band-text trust-${z.trust}`} x="15" y="4">
+        <tspan className="band-plain">{z.plain ?? z.label}</tspan>
+        <tspan className="band-tech" dx="5">{z.plain ? small : TRUST_BOTH[z.trust]}</tspan>
+      </text>
+    </g>
+  );
+}
+
 function Marker({ id, color }: { id: string; color: string }) {
   return (
     <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" orient="auto" markerUnits="userSpaceOnUse">
@@ -62,7 +99,7 @@ function Marker({ id, color }: { id: string; color: string }) {
   );
 }
 
-export default function Diagram({ arch, steps, index, selected, onSelect, filter, reduced, fit }: Props) {
+export default function Diagram({ arch, steps, index, selected, onSelect, filter, reduced, fit, segment }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const step = index >= 0 ? steps[index] : null;
   const focus = useMemo(() => new Set(stepFocus(arch, step)), [arch, step]);
@@ -111,13 +148,18 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
   }, [index, focus, arch, reduced, step, fit]);
 
   const dim = (phases: Phase[]) => filter !== 'all' && !phases.includes(filter);
+  const inSeg = useMemo(() => (segment ? new Set(segment.nodes) : null), [segment]);
+  const view = segment ? windowOf(arch, segment) : { x: 0, y: 0, w: arch.size.w, h: arch.size.h };
+  const zoneIn = (z: Zone) => !inSeg || arch.nodes.some((n) => n.zone === z.id && inSeg.has(n.id));
+  const bandNo = (z: Zone) => (arch.segments ?? []).findIndex((s) => arch.nodes.some((n) => n.zone === z.id && s.nodes.includes(n.id))) + 1;
   const colorVar = (p: Phase) => `var(--${p})`;
 
   return (
     <div className="diagram-wrap" ref={wrap} tabIndex={-1}>
       <svg
-        className={`diagram ${step ? 'has-step' : ''} ${reduced ? 'reduced' : ''} ${fit ? 'fit' : ''}`}
-        viewBox={`0 0 ${arch.size.w} ${arch.size.h}`}
+        className={`diagram ${step ? 'has-step' : ''} ${reduced ? 'reduced' : ''} ${fit ? 'fit' : ''} ${segment ? 'zoomed' : ''}`}
+        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+        style={segment ? ({ '--view-w': view.w } as CSSProperties) : undefined}
         role="group"
         aria-label={`${arch.title} architecture diagram. ${arch.nodes.length} components. Use Tab to move between components and Enter to open one.`}
       >
@@ -129,7 +171,7 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
         </defs>
 
         {arch.zones.map((z) => (
-          <g key={z.id} className={`zone trust-${z.trust}`} aria-hidden="true">
+          <g key={z.id} className={`zone trust-${z.trust} ${zoneIn(z) ? (inSeg ? 'in-seg' : '') : 'faded'}`} aria-hidden="true">
             <rect x={z.x} y={z.y} width={z.w} height={z.h} rx={20} />
           </g>
         ))}
@@ -137,7 +179,8 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
         {geo.map(({ e, d, b }) => {
           const active = activeEdge?.id === e.id;
           const trailed = trail.edges.has(e.id);
-          const faded = dim([e.phase]) || (!!step && !active && !trailed);
+          // in a segment: its inner connections stay strong, the ones that lead in or out stay visible, the rest fade
+          const faded = dim([e.phase]) || (!!step && !active && !trailed) || (!!inSeg && !inSeg.has(e.from) && !inSeg.has(e.to));
           return (
             <g key={e.id} className={`edge phase-${e.phase} ${e.quiet ? 'quiet' : ''} ${faded ? 'faded' : ''} ${trailed ? 'trailed' : ''}`} aria-hidden="true">
               <path d={d} className="edge-line" markerEnd={`url(#arr-${e.phase})`} />
@@ -153,7 +196,9 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
         })}
 
         {/* zone names sit above the connections, with a halo, so a line that enters a narrow zone never runs through its name */}
-        {arch.zones.map((z) => (
+        {arch.zones.map((z) => arch.segments ? (
+          <g key={`${z.id}-label`} className={zoneIn(z) ? '' : 'faded-band'}><BandLabel z={z} n={bandNo(z)} /></g>
+        ) : (
           <text key={`${z.id}-label`} x={z.x + 14} y={z.y + 18} className={`zone-label trust-${z.trust}`} aria-hidden="true">
             {z.label.toUpperCase()}{z.trust === 'internal' ? '' : ` · ${TRUST_SUFFIX[z.trust]}`}
           </text>
@@ -164,7 +209,7 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
           .filter(({ e }) => e.tag && activeEdge?.id !== e.id)
           .map(({ e, pts }) => {
             const [lx, ly] = labelPoint(pts);
-            const faded = dim([e.phase]) || (!!step && !trail.edges.has(e.id));
+            const faded = dim([e.phase]) || (!!step && !trail.edges.has(e.id)) || (!!inSeg && !inSeg.has(e.from) && !inSeg.has(e.to));
             return (
               <text key={`${e.id}-tag`} x={lx} y={ly - 9} textAnchor="middle" className={`edge-tag ${faded ? 'faded' : ''}`} aria-hidden="true">{e.tag}</text>
             );
@@ -207,7 +252,7 @@ export default function Diagram({ arch, steps, index, selected, onSelect, filter
         {arch.nodes.map((n) => {
           const isFocus = focus.has(n.id);
           const visited = trail.nodes.has(n.id);
-          const faded = dim(n.phases) || (!!step && !isFocus && !visited);
+          const faded = dim(n.phases) || (!!step && !isFocus && !visited) || (!!inSeg && !inSeg.has(n.id));
           const meets = n.phases.length > 1;
           const isErr = errorNode === n.id;
           return (
