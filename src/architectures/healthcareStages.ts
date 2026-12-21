@@ -3,7 +3,7 @@ import { POLICIES } from '../data/healthData';
 import { buildBm25, searchBm25 } from '../sim/bm25';
 import { cosine } from '../sim/embed';
 import {
-  CLINICAL_CONCEPTS, GROUNDING, POLICY_SEARCH, authorize, buildPolicyIndex, checkClaims, classifyIntent, embedClinical, needsReview, redactPhi, scanPhi, searchPolicies, type PolicyHit,
+  CLINICAL_CONCEPTS, GROUNDING, POLICY_SEARCH, buildPolicyIndex, checkClaims, embedClinical, needsReview, scanPhi, searchPolicies, type PolicyHit,
 } from '../sim/health';
 import { ABBREVIATIONS, AS_OF, PREVIOUS_FINGERPRINT, QUALITY, RAW_POLICY_RECORD, RAW_POLICY_TEXT, preprocess, standardRecord } from '../sim/ingest';
 import { fingerprint, tokenize, words } from '../sim/text';
@@ -11,7 +11,7 @@ import { f, json } from './helpers';
 import { otherPaths } from './healthcarePaths';
 import { evalsPath } from './healthcareEvals';
 import { RETRIEVAL_CASES } from '../sim/evals';
-import { comp, grid, ill, jsonv, sim, syn, v3 } from './stageKit';
+import { comp, grid, ill, intake, jsonv, sim, syn, v3 } from './stageKit';
 
 /** Questions with a known policy, run against the collection before it goes live (the evaluation's retrieval suite). */
 export const SEARCH_TESTS: [string, string][] = RETRIEVAL_CASES;
@@ -21,7 +21,7 @@ export const STAGE_QUESTION = "When must a pharmacist review a patient's medicin
 export const OFF_TOPIC = 'Where can I park my car?';
 
 /**
- * The healthcare assistant's knowledge path, broken into six stages for learners. Every table marked "computed" is
+ * The healthcare assistant's knowledge path, broken into eight stages for learners. Every table marked "computed" is
  * produced here from the synthetic policy, the cleaning functions, the illustrative embedder and the real checks.
  */
 function knowledgePath(): Pipeline {
@@ -225,7 +225,7 @@ function knowledgePath(): Pipeline {
       {
         id: 'normalise', kind: 'step', label: 'Normalise the vector to length 1', does: 'Divide every number by the vector’s length',
         what: [`The length of the raw vector is √(sum of squares) = ${f(emb.norm)}.`, 'Every number is divided by it, so the new vector has length 1.', 'This is the second meaning of “normalise”: stage 2 normalised the text, this normalises the numbers.'],
-        why: 'After this, only the direction counts, not how long the passage is. Comparing two passages becomes a simple sum of products (cosine similarity, stage 5).',
+        why: 'After this, only the direction counts, not how long the passage is. Comparing two passages becomes a simple sum of products (cosine similarity, stage 7).',
         examples: [comp(`Normalising ${pid(2)}`, 'table', `${grid(['direction', 'raw', `÷ ${f(emb.norm)}`], CLINICAL_CONCEPTS.map((c, i) => [c, f(raw[i]), f(emb.vector[i], 3)]))}\n\nlength before ${f(emb.norm)}  →  after ${f(Math.sqrt(emb.vector.reduce((s, v) => s + v * v, 0)))}`)],
       },
       {
@@ -297,17 +297,14 @@ function knowledgePath(): Pipeline {
       {
         id: 'live', kind: 'output', label: 'Collection live', does: `${idx.passages.length} passages from ${POLICIES.length} policies`,
         what: ['The collection now answers searches. Stages 1 to 4 run again only when a policy is added or changes.'],
-        why: 'Everything up to here happens ahead of time, so answering a question (stages 5 and 6) is fast.',
+        why: 'Everything up to here happens ahead of time, so answering a question (stages 5 to 8) is fast.',
         examples: [comp('Collection', 'json', json({ collection: 'clinical_policies', passages: idx.passages.length, policies: POLICIES.length, dimensions: CLINICAL_CONCEPTS.length, distance: 'cosine', all_effective: true }))],
       },
     ],
   };
 
-  /* ---------- stage 5 ---------- */
+  /* ---------- stage 7 ---------- */
   const q = STAGE_QUESTION;
-  const red = redactPhi(q);
-  const rt = classifyIntent(red.text);
-  const auth = authorize('nurse', 'knowledge');
   const qe = embedClinical(q);
   const search = searchPolicies(idx, q);
   const top = search.ranked[0];
@@ -320,17 +317,10 @@ function knowledgePath(): Pipeline {
     id: 'retrieve', short: 'Retrieval', title: 'Retrieval: find the passages that answer', phase: 'request',
     question: 'When someone asks a question, how are the right passages found?',
     summary: 'This is the R in RAG (retrieval-augmented generation). The question goes through the same embedding model, so it becomes a vector in the same space as the passages. The vector database returns the closest passages; only those close enough are kept and passed on with their sources.',
-    input: 'A question from a member of staff', output: 'Up to three passages, numbered, with their sources',
-    nodes: ['nurses', 'ui', 'api', 'sec', 'lg', 'route', 'knowledge', 'chroma'], scenario: 'policy',
+    input: 'A checked policy question, handed over by LangGraph', output: 'Up to three passages, numbered, with their sources',
+    nodes: ['knowledge', 'chroma'], scenario: 'policy',
     steps: [
-      { id: 'ask', kind: 'input', label: 'A nurse asks', does: `“${q}”`, what: ['A ward nurse types a question in the assistant.'], why: 'Everything from here runs while the person waits, so it must be fast.', examples: [syn('Question', 'text', q)] },
-      {
-        id: 'guard', kind: 'decision', label: 'Allowed, and a policy question?', does: 'Who is asking, identifiers removed, which capability',
-        branch: { answer: 'No', to: 'Another capability, a clarifying question or a refusal' },
-        what: ['The first safety layer checks who is asking and removes patient identifiers from the text.', 'The router decides which capability should answer. Only policy questions take the retrieval path.'],
-        why: 'Retrieval runs only after the person is known and the text is safe to send on. The system map shows each of these as its own component.',
-        examples: [comp('Checks before retrieval', 'table', grid(['check', 'result'], [['role', 'nurse'], ['identifiers removed', red.findings.length ? String(red.findings.length) : 'none found'], ['intent', `${rt.decision} (score ${rt.scores[0].score}, lead ${rt.margin})`], ['nurse may use it', auth.allowed ? `yes (${auth.level})` : 'no']]))],
-      },
+      { id: 'in', kind: 'input', label: 'The question', does: `“${q}”`, what: ['LangGraph hands over the checked question, with the role and its limits.'], why: 'Everything from here runs while the person waits, so it must be fast.', examples: [syn('Question', 'text', q)] },
       {
         id: 'qembed', kind: 'model', label: 'Embed the question', does: 'Same model as the passages → a vector',
         what: ['The question goes through exactly the same tokenising, embedding and normalising as the passages in stage 3.'],
@@ -359,13 +349,13 @@ function knowledgePath(): Pipeline {
       {
         id: 'passages', kind: 'output', label: 'Passages and sources', does: `${search.hits.length} passages, numbered`,
         what: ['The kept passages are numbered and labelled with their policy, version and owner, ready to go into the prompt.'],
-        why: 'Numbers let the model cite “[1]” and let the checks in stage 6 find the exact passage a claim relies on.',
+        why: 'Numbers let the model cite “[1]” and let the checks in stage 8 find the exact passage a claim relies on.',
         examples: [comp('Numbered passages', 'text', numbered(search.hits))],
       },
     ],
   };
 
-  /* ---------- stage 6 ---------- */
+  /* ---------- stage 8 ---------- */
   const ids = search.hits.map((h) => h.passage.id);
   const srcs = Object.fromEntries(search.hits.map((h) => [h.passage.id, h.passage.text]));
   const claims = [
@@ -387,7 +377,7 @@ function knowledgePath(): Pipeline {
     input: 'The question and the numbered passages', output: 'A checked answer with its sources, and an audit record',
     nodes: ['llm', 'val', 'check', 'human', 'out', 'audit'], scenario: 'policy',
     steps: [
-      { id: 'in', kind: 'input', label: 'Question and passages', does: 'From retrieval', what: ['The redacted question and the kept passages from stage 5.'], why: 'The model sees policy text and a question without identifiers, nothing else.' },
+      { id: 'in', kind: 'input', label: 'Question and passages', does: 'From retrieval', what: ['The redacted question and the kept passages from stage 7.'], why: 'The model sees policy text and a question without identifiers, nothing else.' },
       {
         id: 'prompt', kind: 'step', label: 'Build the prompt', does: 'Instructions + numbered passages + question',
         what: ['The instructions come first: answer only from the sources, cite each claim, say so when the sources do not answer.', 'Then the numbered passages with their versions, then the question.'],
@@ -434,10 +424,10 @@ function knowledgePath(): Pipeline {
   return {
     id: 'knowledge', label: 'Policy answers (RAG)',
     title: 'Policy answers: from a policy file to a checked answer',
-    intro: 'A nurse asks what a policy says. Stages 1 to 4 run ahead of time, whenever a policy is approved or changed: the documents are brought in, cleaned, turned into vectors and stored in a vector database. Stages 5 and 6 run every time someone asks: retrieval finds the passages, and the language model answers from them, with checks.',
+    intro: 'A nurse asks what a policy says. Stages 1 to 4 run ahead of time, whenever a policy is approved or changed: the documents are brought in, cleaned, turned into vectors and stored in a vector database. Stages 5 to 8 run every time someone asks: the front door checks who it is, LangGraph picks the right capability, retrieval finds the passages, and the language model answers from them, with checks.',
     phaseNotes: { ahead: 'once per policy version', request: 'for every question' },
-    example: 'It follows one synthetic policy (P-MED-11, medication reconciliation) from file to vector database, and one nurse’s question from the vector database to a checked answer. The other capabilities have their own paths: pick one above.',
-    stages: [ingestion, preprocessing, embedding, storage, retrieval, answer],
+    example: 'It follows one synthetic policy (P-MED-11, medication reconciliation) from file to vector database, and one nurse’s question from the front door to a checked answer. The other capabilities have their own paths: pick one above.',
+    stages: [ingestion, preprocessing, embedding, storage, ...intake({ role: 'nurse', question: q, rid: 'req_5d20', scenario: 'policy' }), retrieval, answer],
   };
 }
 

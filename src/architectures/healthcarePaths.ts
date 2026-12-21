@@ -5,11 +5,11 @@ import {
   validatePlan, REQUIRED_CHECKLIST, type DischargePlan,
 } from '../sim/health';
 import { f, json } from './helpers';
-import { comp, finish, frontDoor, grid, ill, sim, syn } from './stageKit';
+import { comp, finish, grid, ill, intake, sim, syn } from './stageKit';
 
 /**
  * The healthcare assistant's other four paths, stage by stage: analytics, forecasting, documents and the agentic
- * workflow. Each uses the shared front door and the shared check-and-respond stage, with its own stages in between.
+ * workflow. Each uses the shared front door and LangGraph stages and the shared check-and-respond stage, with its own stages in between.
  * Tables marked "computed" come from the synthetic data and the functions in sim/health.ts.
  */
 
@@ -121,7 +121,7 @@ function analyticsPath(): Pipeline {
     phaseNotes: { ahead: 'nightly', request: 'for every question' },
     stages: [
       prepare,
-      frontDoor({ role: 'analyst', question: q, rid: 'req_7a14', scenario: 'analytics', contrast: { role: 'analyst', question: `Readmission rate for ${PATIENT.name} (MRN ${PATIENT.mrn})?`, note: 'The second example shows the same analyst refused when the question names a patient.' } }),
+      ...intake({ role: 'analyst', question: q, rid: 'req_7a14', scenario: 'analytics', contrast: { role: 'analyst', question: `Readmission rate for ${PATIENT.name} (MRN ${PATIENT.mrn})?`, note: 'The second example shows the same analyst refused when the question names a patient.' } }),
       toQuery, run, explain,
       finish({
         from: 'the language model (an explanation of the table)', module: 'analytics', nodes: ['llm'], scenario: 'analytics',
@@ -222,7 +222,7 @@ function forecastPath(): Pipeline {
     phaseNotes: { ahead: 'nightly and at each release', request: 'while the person waits' },
     stages: [
       collect, train,
-      frontDoor({ role: 'manager', question: q, rid: 'req_3e88', scenario: 'forecast' }),
+      ...intake({ role: 'manager', question: q, rid: 'req_3e88', scenario: 'forecast' }),
       predict,
       finish({
         from: 'the forecasting endpoint (seven days with intervals)', module: 'forecast', nodes: ['vertex'], scenario: 'forecast',
@@ -302,7 +302,7 @@ function documentsPath(): Pipeline {
     phaseNotes: { ahead: 'at each model release', request: 'while the person waits' },
     stages: [
       model,
-      frontDoor({ role: 'doctor', question: q, rid: 'req_9b07', scenario: 'document', contrast: { role: 'analyst', note: 'The second example shows an analyst refused for the same request, because it contains identifiers.' } }),
+      ...intake({ role: 'doctor', question: q, rid: 'req_9b07', scenario: 'document', contrast: { role: 'analyst', note: 'The second example shows an analyst refused for the same request, because it contains identifiers.' } }),
       fetchDoc, extract,
       finish({
         from: 'the extraction model (fields with positions)', module: 'documents', nodes: ['hf'], scenario: 'document',
@@ -400,7 +400,7 @@ function workflowPath(): Pipeline {
     phaseNotes: { ahead: 'when a task type is set up', request: 'while the person waits' },
     stages: [
       setup,
-      frontDoor({ role: 'nurse', question: q, rid: 'req_6c41', scenario: 'workflow', contrast: { role: 'analyst', note: 'The role check also shows that an analyst could not ask for this.' } }),
+      ...intake({ role: 'nurse', question: q, rid: 'req_6c41', scenario: 'workflow', contrast: { role: 'analyst', note: 'The role check also shows that an analyst could not ask for this.' } }),
       gather, draft, verify,
       finish({
         from: 'the agents (an accepted plan)', module: 'workflow', nodes: ['agents', 'llm'], scenario: 'workflow',

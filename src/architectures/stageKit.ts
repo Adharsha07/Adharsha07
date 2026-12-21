@@ -19,11 +19,24 @@ const PEOPLE: Record<Role, string> = { doctor: 'doctors', nurse: 'nurses', analy
 const roleLabel = (r: Role) => ROLES.find((x) => x.id === r)!.label;
 const moduleLabel = (m: ModuleId) => MODULES.find((x) => x.id === m)!.label;
 
+/** What every request goes through, told once in code: words a flowchart reader knows, next to LangGraph's own. */
+const LANGGRAPH: Stage['explainer'] = {
+  title: 'What is LangGraph, and what does it do here?',
+  text: [
+    'LangGraph is a tool for building an AI workflow as a flowchart the computer follows. It is the manager with the checklist: it starts each step, looks at the result, picks the next step and writes down the progress.',
+    'It does not write answers. The language model does that. It also stays in charge after this stage: it runs the chosen capability, then the checks, and it pauses the run when a person has to approve something.',
+  ],
+  examples: [
+    ill('The same idea in both languages', 'table', grid(['on a flowchart', 'in LangGraph'], [['a box', 'node'], ['an arrow', 'edge'], ['a choice', 'conditional edge'], ['the job card', 'state'], ['saved progress', 'checkpoint']])),
+  ],
+};
+
 /**
- * Stage: from a question typed by a member of staff to the capability that will handle it. The same front door is
- * used by every path; the example (role, question, other role) changes what the computed tables show.
+ * Two stages: from a question typed by a member of staff to the capability that will handle it. First the front door
+ * (who is asking, identifiers removed), then LangGraph (open a run, pick the capability). Every path uses both; the
+ * example (role, question, other role) changes what the computed tables show.
  */
-export function frontDoor(o: { role: Role; question: string; rid: string; scenario?: string; contrast?: { role: Role; question?: string; note: string } }): Stage {
+export function intake(o: { role: Role; question: string; rid: string; scenario?: string; contrast?: { role: Role; question?: string; note: string } }): [Stage, Stage] {
   const red = redactPhi(o.question);
   const gate = phiGate(o.role, red.findings);
   const rt = classifyIntent(red.text);
@@ -33,7 +46,7 @@ export function frontDoor(o: { role: Role; question: string; rid: string; scenar
   const cRed = c ? redactPhi(c.question ?? o.question) : undefined;
   const cGate = c ? phiGate(c.role, cRed!.findings) : undefined;
   const cAuth = c ? authorize(c.role, module) : undefined;
-  const steps: StageStep[] = [
+  const door: StageStep[] = [
     { id: 'ask', kind: 'input', label: `${roleLabel(o.role)} asks`, does: `“${o.question}”`, what: [`A member of staff (${roleLabel(o.role).toLowerCase()}) types a request in the assistant.`, 'Everything from here runs while the person waits.'], why: 'One front door for every kind of request means the safety checks below cannot be skipped by asking in a different place.', examples: [syn('Request', 'text', o.question)] },
     {
       id: 'api', kind: 'step', label: 'Send it to the API', does: 'HTTPS with a session token; FastAPI or Django checks it',
@@ -62,11 +75,22 @@ export function frontDoor(o: { role: Role; question: string; rid: string; scenar
       why: 'Stopping here means an identifier never reaches a component the role should not feed.',
       examples: [comp('This request', 'text', `identifiers: ${gate.types.length ? gate.types.join(', ') : 'none'}\ndecision: ${gate.allowed ? 'continue' : 'refuse'}\n${gate.reason}`), ...(c && cGate ? [comp(`The same check for a ${roleLabel(c.role).toLowerCase()}`, 'text', `${c.question ? `request: ${c.question}\n` : ''}identifiers: ${cGate.types.length ? cGate.types.join(', ') : 'none'}\ndecision: ${cGate.allowed ? 'continue' : 'refuse'}`)] : [])],
     },
+    { id: 'passed', kind: 'output', label: 'A checked request', does: 'Redacted text and role', what: ['The request leaves the front door with the person’s role attached and patient identifiers replaced by placeholders.'], why: 'Everything after this point can rely on two facts: the person is known, and the text is safe to pass on.', examples: [sim('Passed on', 'json', json({ request_id: o.rid, role: o.role, text: red.text }))] },
+  ];
+  const graph: StageStep[] = [
+    { id: 'in', kind: 'input', label: 'The checked request', does: 'From the front door', what: ['LangGraph receives the redacted text and the role from the front door. It never sees the original identifiers.'], why: 'The security checks finish before the workflow starts, so no step in the workflow can skip them.' },
     {
-      id: 'run', kind: 'step', label: 'Start the run (LangGraph)', does: 'A saved state that can pause and resume',
-      what: ['The orchestrator creates the run state: who is asking, the redacted text, the vault reference.', 'After every step the state is saved, so a run can wait for a person and carry on later.'],
-      why: 'A graph with saved state makes each step explicit and lets a run stop safely in the middle.',
+      id: 'run', kind: 'step', label: 'Open a run', does: 'A job card for this one request',
+      what: ['LangGraph creates the run state: who is asking, the redacted text, the vault reference and which step comes next.', 'Every later step reads this card and adds its result to it.'],
+      why: 'With one shared card, each step can be small and simple, and anyone can see what a run knew at any point.',
       examples: [sim('Run state', 'json', json({ run_id: `run_${o.rid.slice(4)}`, request_id: o.rid, role: o.role, text: red.text, vault: red.findings.length ? `vault://${o.rid}` : null, next: 'identify_intent' }))],
+    },
+    {
+      id: 'save', kind: 'store', label: 'Save progress after every step', does: 'A checkpoint, so the run can pause and resume',
+      what: ['After each step, LangGraph saves the job card to a database. This is called a checkpoint.', 'If a person must approve something, or the server restarts, the run carries on from the last saved line.'],
+      why: 'An approval can take hours. Without saved progress, the whole request would have to start again.',
+      examples: [sim('Saved checkpoints', 'table', grid(['step finished', 'next step'], [['open_run', 'identify_intent'], ['identify_intent', 'check_role'], ['check_role', module]]))],
+      watch: 'A step that was interrupted runs again when the run resumes. Steps that change something, such as creating a booking, must be safe to repeat.',
     },
     {
       id: 'intent', kind: 'decision', label: 'Which capability? Clear winner?', does: 'Score the request against each capability’s cue words',
@@ -81,19 +105,30 @@ export function frontDoor(o: { role: Role; question: string; rid: string; scenar
       branch: { answer: 'No', to: 'Refuse, and say which rule applies' },
       what: ['Now that the capability is known, the role table says whether this role may use it, and with what limits.'],
       why: 'The same request can be fine for one role and not another. Checking after routing gives a precise reason.',
-      examples: [comp('Role check', 'table', grid(['role', 'capability', 'decision'], [[o.role, module, `${auth.level}: ${auth.note}`], ...(c && cAuth ? [[c.role, module, `${cAuth.level}: ${cAuth.note}`]] : [])]))],
+      examples: [comp('Role check', 'table', grid(['role', 'capability', 'decision'], [[o.role, module, `${auth.level}: ${auth.note}`], ...(c && cAuth && c.role !== o.role ? [[c.role, module, `${cAuth.level}: ${cAuth.note}`]] : [])]))],
     },
-    { id: 'routed', kind: 'output', label: `To ${moduleLabel(module)}`, does: 'Redacted text, role and limits', what: ['The orchestrator follows the edge for this capability, carrying the redacted text, the role and its limits.'], why: 'The capability starts with everything it is allowed to use, and nothing more.', examples: [sim('Routing decision', 'json', json({ module, role: o.role, limits: auth.note, text: red.text }))] },
+    { id: 'routed', kind: 'output', label: `To ${moduleLabel(module)}`, does: 'LangGraph follows the matching arrow', what: ['LangGraph follows the arrow (a conditional edge) to this capability, carrying the redacted text, the role and its limits.', 'When the capability finishes, control comes back to the graph, which moves on to the checks.'], why: 'The capability starts with everything it is allowed to use, and nothing more.', examples: [sim('Routing decision', 'json', json({ module, role: o.role, limits: auth.note, text: red.text })), ill('The choice in code (shortened)', 'code', `g = StateGraph(State)\ng.add_node("route", identify_intent)\ng.add_node("${module}", run_${module})\ng.add_edge(START, "route")\ng.add_conditional_edges(\n    "route", pick_capability)\napp = g.compile(checkpointer=db)`)] },
   ];
-  return {
-    id: 'front', short: 'Front door', title: 'Front door: who is asking, and for what?', phase: 'request',
-    question: 'What happens to a request before any capability sees it?',
-    summary: 'The request passes the first safety layer: sign-in, role, an identifier scan and a role rule for identifiers. Then the orchestrator decides which capability should handle it and checks the role may use it.',
-    note: c?.note,
-    input: 'A request typed by a member of staff', output: `The redacted request, routed to ${moduleLabel(module)}`,
-    nodes: [PEOPLE[o.role], 'ui', 'api', 'sec', 'lg', 'route', module], scenario: o.scenario,
-    steps,
-  };
+  // the contrast example belongs to the stage that refuses it
+  const refusedAtDoor = Boolean(cGate && !cGate.allowed);
+  return [{
+    id: 'front', short: 'Front door', title: 'Front door: who is asking?', phase: 'request',
+    question: 'What is checked before any AI sees the request?',
+    summary: 'The request passes the first safety layer: sign-in, role, an identifier scan and a role rule for identifiers.',
+    note: refusedAtDoor ? c?.note : undefined,
+    input: 'A request typed by a member of staff', output: 'A checked request: redacted text and role',
+    nodes: [PEOPLE[o.role], 'ui', 'api', 'sec'], scenario: o.scenario,
+    steps: door,
+  }, {
+    id: 'orchestrate', short: 'LangGraph', title: 'LangGraph: open a run and pick the capability', phase: 'request',
+    question: 'Who decides what happens next, and who remembers where we are?',
+    summary: 'LangGraph runs the request as a flowchart. It opens a run, saves progress after every step, works out which capability is needed, checks the role may use it and hands over.',
+    explainer: LANGGRAPH,
+    note: refusedAtDoor ? undefined : c?.note,
+    input: 'A checked request from the front door', output: `A run, handed to ${moduleLabel(module)}`,
+    nodes: ['lg', 'route', module], scenario: o.scenario,
+    steps: graph,
+  }];
 }
 
 /**
@@ -123,7 +158,7 @@ export function finish(o: {
       examples: [comp('Review rules', 'table', grid(['rule', 'applies?'], [...rev.rules.map((r) => [r.label, r.applies ? (r.detail ? `yes (${r.detail})` : 'yes') : 'no']), ['person must review', rev.required ? 'YES' : 'no']]))],
     },
   ];
-  if (rev.required && o.human) steps.push({ id: 'human', kind: 'step', label: 'A person decides', does: o.human.does, what: o.human.what, why: 'The run is paused with its state saved, so nothing happens until a person has looked.', examples: [o.human.example] });
+  if (rev.required && o.human) steps.push({ id: 'human', kind: 'step', label: 'A person decides', does: o.human.does, what: o.human.what, why: 'LangGraph pauses the run with its state saved, so nothing happens until a person has looked, even if that takes hours.', examples: [o.human.example] });
   steps.push(
     { id: 'respond', kind: 'output', label: 'Return the response', does: 'Result, sources and the checks it passed', what: o.responseWhat, why: 'A reader can see where the result came from and how far to trust it.', examples: [o.response] },
     { id: 'audit', kind: 'store', label: 'Write the audit record', does: 'Who asked, what was used, what was checked', what: ['One record per request, linked to the one before it by a hash, so later edits can be detected. Identifiers are stored as references.'], why: 'Months later it shows exactly why the assistant said what it said.', examples: [sim('Audit record (simplified)', 'json', json(o.audit))] },

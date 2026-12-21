@@ -193,10 +193,16 @@ export const NODE_LAYERS: Record<string, Layers> = {
 export const STAGE_LAYERS: Record<string, Layers> = {
   /* ---------- shared by every path ---------- */
   front: {
-    icon: '🚪', title: 'Check who is asking, and send it to the right place', tech: 'Authentication · RBAC · PHI guardrails · intent routing',
-    plain: 'Before any AI sees the request, the system checks who you are, hides patient details your job may not share, works out what you want, and checks your job lets you use it.',
-    like: 'Hospital reception: show your badge, cover private details, and get sent to the right department.',
-    technical: 'HTTPS to the API; session token verified and role looked up (RBAC); identifiers redacted into a vault, with a per-role rule; a LangGraph run created; rule-based intent classification with a clarify fallback; then a per-capability permission check.',
+    icon: '🚪', title: 'Check who is asking', tech: 'Authentication · RBAC · PHI guardrails',
+    plain: 'Before any AI sees the request, the system checks who you are and what your job lets you see, and hides patient details in the text.',
+    like: 'A security desk: show your badge, and cover private details on the papers you carry in.',
+    technical: 'HTTPS to the API; session token verified and role looked up (RBAC); identifiers redacted into a vault, with a per-role rule for who may handle them.',
+  },
+  orchestrate: {
+    icon: '🧭', title: 'The traffic controller takes over', tech: 'LangGraph orchestrator · intent classification',
+    plain: 'From here, one manager runs the request from start to finish. It opens a job card, works out which specialist is needed, hands the work over, and saves progress after every step so nothing is lost.',
+    like: 'A project manager with a checklist: they do not do the work themselves, but they know who does what next and can pick up exactly where they left off.',
+    technical: 'LangGraph runs the request as a state graph with checkpointing. The route node does rule-based intent classification with a clarify fallback, a per-capability permission check follows, and a conditional edge leads to the chosen module. Later it also runs output validation and waits for human approval.',
   },
   finish: {
     icon: '✅', title: 'Check it, then reply', tech: 'Output validation · human-review gate · audit log',

@@ -44,14 +44,14 @@ describe('policy pre-processing', () => {
   });
 });
 
-describe('six stages', () => {
+describe('eight stages', () => {
   it('every search test question finds its policy first', () => {
     const idx = buildPolicyIndex();
     SEARCH_TESTS.forEach(([q, want]) => expect(searchPolicies(idx, q).ranked[0].passage.policy, q).toBe(want));
   });
-  it('has six stages: four ahead of time, two per question', () => {
+  it('has eight stages: four ahead of time, four per question', () => {
     const p = healthcarePipeline();
-    expect(p.stages.map((s) => s.phase)).toEqual(['ahead', 'ahead', 'ahead', 'ahead', 'request', 'request']);
+    expect(p.stages.map((s) => s.phase)).toEqual(['ahead', 'ahead', 'ahead', 'ahead', 'request', 'request', 'request', 'request']);
   });
   it('the faulty draft is blocked and the real one passes', () => {
     const answer = healthcarePipeline().stages.find((s) => s.id === 'answer')!;
@@ -73,7 +73,12 @@ describe('the other paths', () => {
     for (const id of ['workflow', 'analytics', 'documents', 'forecast']) {
       expect(paths[id].stages[0].phase, id).toBe('ahead');
       expect(paths[id].stages.at(-1)!.id, id).toBe('finish');
-      expect(paths[id].stages.some((s) => s.id === 'front'), id).toBe(true);
+    }
+    // the front door, then LangGraph, in every path that answers a request
+    for (const id of ['knowledge', 'workflow', 'analytics', 'documents', 'forecast']) {
+      const ids = paths[id].stages.map((s) => s.id);
+      expect(ids.indexOf('orchestrate'), id).toBe(ids.indexOf('front') + 1);
+      expect(ids.indexOf('front'), id).toBeGreaterThan(0);
     }
   });
   it('analytics: the honest draft passes, a wrong number is blocked, the bad query fails lint', () => {
@@ -96,6 +101,6 @@ describe('the other paths', () => {
   it('front door: the contrast roles are refused where they should be', () => {
     expect(box('analytics', 'front', 'phi').examples![1].body).toMatch(/decision: refuse/);
     expect(box('documents', 'front', 'phi').examples![1].body).toMatch(/decision: refuse/);
-    expect(box('workflow', 'front', 'allowed').examples![0].body).toMatch(/analyst\s+workflow\s+deny/);
+    expect(box('workflow', 'orchestrate', 'allowed').examples![0].body).toMatch(/analyst\s+workflow\s+deny/);
   });
 });
