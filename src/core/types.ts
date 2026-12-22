@@ -120,6 +120,8 @@ export interface Payload {
 }
 
 export interface StepError {
+  /** The title, cause and hint in everyday words. */
+  plain?: { title: string; cause: string; hint: string };
   /** 'error' stops a failed run; 'notice' ends an ambiguous run (for example an abstention or a deferral to a person). */
   severity?: 'error' | 'notice';
   title: string;
@@ -206,6 +208,16 @@ export interface SubFlow {
   steps: SubStep[];
 }
 
+/** The questions about a component, answered in everyday words. */
+export interface PlainLesson {
+  arrives: string;
+  happens: string;
+  leaves: string;
+  why: string;
+  tradeoff: string;
+  failure: string;
+}
+
 export interface Lesson {
   /** One-line role of the component. */
   tagline: string;
@@ -219,6 +231,8 @@ export interface Lesson {
   tradeoff: string;
   failure: string;
   code?: Code[];
+  /** The same six answers in everyday words, shown beside the technical ones. */
+  plain?: PlainLesson;
   /** Interactive widget ids. */
   widgets?: string[];
   /** Expandable mini flow for complex components. */
@@ -236,10 +250,12 @@ export interface StageStep {
   /** One line shown inside the box. */
   does: string;
   /** For a decision: the answer that leaves the main line, and where it goes. The other answer continues down. */
-  branch?: { answer: 'Yes' | 'No'; to: string };
+  branch?: { answer: 'Yes' | 'No'; to: string; plain?: string };
   /** What happens, in order. */
   what: string[];
   why: string;
+  /** The box in everyday words: a short line for the flowchart, then what happens and why. */
+  plain?: { short: string; text: string };
   examples?: Payload[];
   /** What can go wrong here, and what a sensible design does about it. */
   watch?: string;
@@ -256,6 +272,8 @@ export interface Stage {
   phase: Phase;
   input: string;
   output: string;
+  /** What goes in and comes out, in everyday words. */
+  plainIO?: [input: string, output: string];
   /** Components on the system map where this stage happens. */
   nodes: string[];
   /** A walkthrough on the system map that shows this stage. */
@@ -279,6 +297,8 @@ export interface Pipeline {
   icon?: string;
   title: string;
   intro: string;
+  /** The introduction in everyday words. */
+  plain?: string;
   /** What the stages follow, e.g. one document and one question. */
   example: string;
   /** A short note per phase for the stage rail, e.g. "once per policy version". */

@@ -5,7 +5,7 @@ import { edgesOf, findEdge, findNode, involvement, nodeName, stepFocus, type Run
 import { TOOLS } from '../data/tools';
 import { Both } from './Controls';
 import { CodeView, PayloadView } from './Payload';
-import { LayerBlocks, TechChip } from './Layers';
+import { Glossed, LayerBlocks, PlainFirst, TechChip } from './Layers';
 import { titleOf } from './ScenarioPicker';
 import { WIDGETS } from './widgets/registry';
 
@@ -63,12 +63,13 @@ export function StepPanel({ arch, scenario, step, index, onSelect, onNext }: { a
       {step.ms !== undefined && <p className="muted small">Simulated time for this step: {step.ms} ms ({step.ms >= 1000 ? `about ${Math.round(step.ms / 100) / 10} seconds` : 'less than a second'}).</p>}
       {step.error && (
         <section className={`error-box ${step.error.severity === 'notice' ? 'notice' : ''}`} aria-label={step.error.severity === 'notice' ? 'Why there is no sure result' : 'Why the run stopped'}>
-          <h3>{step.error.severity === 'notice' ? '◐' : '✕'} {step.error.title}</h3>
+          <h3>{step.error.severity === 'notice' ? '◐' : '✕'} {step.error.plain?.title ?? step.error.title}</h3>
+          {step.error.plain && <TechChip text={step.error.title} />}
           <h4>Why it stopped (cause)</h4>
-          <p>{step.error.cause}</p>
+          <PlainFirst plain={step.error.plain?.cause} under={3}><Glossed text={step.error.cause} /></PlainFirst>
           <h4>What the person sees (response to the caller)</h4>
           <PayloadView p={step.error.callerReceives} />
-          {step.error.hint && <><h4>How the team notices (for operators)</h4><p>{step.error.hint}</p></>}
+          {step.error.hint && <><h4>How the team notices (for operators)</h4><PlainFirst plain={step.error.plain?.hint}><Glossed text={step.error.hint} /></PlainFirst></>}
         </section>
       )}
       <ToolLinks arch={arch} tools={toolsOf(arch, stepFocus(arch, step))} onSelect={onSelect} />
@@ -158,7 +159,7 @@ function RunCards({ items, onGoto, scenario }: { items: RunInvolvement[]; onGoto
             <span>{it.step.plain?.title ?? it.step.title}</span>
           </div>
           {it.step.payload && <PayloadView p={it.step.payload} compact />}
-          {it.step.error && <p className="err-line">✕ {it.step.error.title}</p>}
+          {it.step.error && <p className="err-line">✕ {it.step.error.plain?.title ?? it.step.error.title}</p>}
         </div>
       ))}
     </div>
@@ -235,7 +236,7 @@ export function NodePanel({ arch, node, scenario, step, onGoto, onSelect, onClos
 
       <h3>More detail, one question at a time</h3>
       <Question n={1} title="What arrives here?">
-        <p>{L.arrives}</p>
+        <PlainFirst plain={L.plain?.arrives}><Glossed text={L.arrives} /></PlainFirst>
         {incoming.length > 0 && (
           <ul className="edge-list">
             {incoming.map((e) => <li key={e.id}><PhaseBadge p={e.phase} /> from <BoxLink arch={arch} id={e.from} onSelect={onSelect} />: {e.label}</li>)}
@@ -244,13 +245,13 @@ export function NodePanel({ arch, node, scenario, step, onGoto, onSelect, onClos
         <RunCards items={inv.filter((x) => x.role === 'arrives')} onGoto={onGoto} scenario={scenario} />
       </Question>
       <Question n={2} title="What happens to it, step by step?">
-        <ol className="steps">{L.happens.map((h, i) => <li key={i}>{h}</li>)}</ol>
+        <PlainFirst plain={L.plain?.happens}><ol className="steps">{L.happens.map((h, i) => <li key={i}><Glossed text={h} /></li>)}</ol></PlainFirst>
         {L.subflow && <SubFlowView flow={L.subflow} />}
         <RunCards items={inv.filter((x) => x.role === 'inside')} onGoto={onGoto} scenario={scenario} />
         {L.code?.map((c) => <CodeView key={c.title} {...c} />)}
       </Question>
       <Question n={3} title="What leaves, and where does it go?">
-        <p>{L.leaves}</p>
+        <PlainFirst plain={L.plain?.leaves}><Glossed text={L.leaves} /></PlainFirst>
         {outgoing.length > 0 && (
           <ul className="edge-list">
             {outgoing.map((e) => <li key={e.id}><PhaseBadge p={e.phase} /> to <BoxLink arch={arch} id={e.to} onSelect={onSelect} />: {e.label}</li>)}
@@ -258,9 +259,9 @@ export function NodePanel({ arch, node, scenario, step, onGoto, onSelect, onClos
         )}
         <RunCards items={inv.filter((x) => x.role === 'leaves')} onGoto={onGoto} scenario={scenario} />
       </Question>
-      <Question n={4} title="Why is it used here?"><p>{L.why}</p></Question>
-      <Question n={5} title="What does it cost? (tradeoff)"><p>{L.tradeoff}</p></Question>
-      <Question n={6} title="What happens when it fails?" fail><p>{L.failure}</p></Question>
+      <Question n={4} title="Why is it used here?"><PlainFirst plain={L.plain?.why}><Glossed text={L.why} /></PlainFirst></Question>
+      <Question n={5} title="What does it cost? (tradeoff)"><PlainFirst plain={L.plain?.tradeoff}><Glossed text={L.tradeoff} /></PlainFirst></Question>
+      <Question n={6} title="What happens when it fails?" fail><PlainFirst plain={L.plain?.failure}><Glossed text={L.failure} /></PlainFirst></Question>
     </div>
   );
 }

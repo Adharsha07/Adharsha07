@@ -99,8 +99,8 @@ async function walkthroughs(arch) {
   let whole = 0;
   for (const id of ids) {
     await tap(page, id);
-    const at = await page.evaluate(() => ({ h2: document.querySelector('.panel-body.component h2')?.textContent, qs: document.querySelectorAll('.panel-body.component .qa').length, layers: document.querySelectorAll('.panel-body.component > .layers .layer').length }));
-    if (at.h2 && at.qs === 6 && at.layers === 3) whole++;
+    const at = await page.evaluate(() => ({ h2: document.querySelector('.panel-body.component h2')?.textContent, qs: document.querySelectorAll('.panel-body.component .qa').length, layers: document.querySelectorAll('.panel-body.component > .layers .layer').length, both: document.querySelectorAll('.panel-body.component .qa .plain-first').length }));
+    if (at.h2 && at.qs === 6 && at.layers === 3 && at.both === (arch === 'healthcare' ? 6 : 0)) whole++;
   }
   ok(`[${arch}] all ${ids.length} components open with three layers and six questions`, whole === ids.length, `${whole}/${ids.length}`);
 
@@ -235,24 +235,24 @@ async function stages() {
     for (let i = 0; i < n; i++) {
       await page.locator('.stg-pill').nth(i).click();
       await page.waitForFunction((x) => document.querySelector('.stg-card .kicker')?.textContent.includes(`Stage ${x} of`), i + 1);
-      const c = await page.evaluate(() => ['.fc .fc-box', '.fc .fc-box.kind-decision', '.fc .fc-branch', '.stg-card .layers .layer'].map((s) => document.querySelectorAll(s).length));
-      if (c[0] < 4 || c[1] !== c[2] || c[3] !== 3) good = false;
+      const c = await page.evaluate(() => ['.fc .fc-box', '.fc .fc-box.kind-decision', '.fc .fc-branch', '.stg-card .layers .layer', '.fc .fc-box .fc-tech', '.fc .fc-side .fc-tech', '.stg-io .fc-tech'].map((s) => document.querySelectorAll(s).length));
+      if (c[0] < 4 || c[1] !== c[2] || c[3] !== 3 || c[4] !== c[0] || c[5] !== c[2] || c[6] !== 1) good = false;
     }
     drawn.push(`${await page.$eval('main', (m) => m.dataset.path)}:${n}${good ? '' : '!'}`);
   }
-  ok('[healthcare] every stage has three layers and a flowchart, and every decision shows its side branch', drawn.every((x) => !x.endsWith('!')), drawn.join(' '));
+  ok('[healthcare] every stage has three layers and a flowchart, every box and exit has both versions, and every decision shows its side branch', drawn.every((x) => !x.endsWith('!')), drawn.join(' '));
 
   await page.goto(`${BASE}#/healthcare/stages/knowledge/clean`);
   await page.locator('.fc-box', { hasText: 'Write out abbreviations' }).click();
   const det = await page.locator('.stg-detail').innerText();
   ok('[healthcare] a box opens what happens, why and a computed example', /what happens/i.test(det) && /why/i.test(det) && /meds → medicines \(1\)/.test(det) && /gained: hour, medicine/.test(det), oneLine(det).slice(0, 70));
   await page.goto(`${BASE}#/healthcare/stages/retrieve/search`);
-  await page.waitForFunction(() => document.querySelector('.stg-detail h2')?.textContent === 'Search the vector database');
+  await page.waitForFunction(() => document.querySelector('.stg-detail h2')?.textContent === 'Find the closest passages');
   await page.keyboard.press('ArrowRight');
   const nextBox = await page.locator('.stg-detail h2').innerText();
-  ok('[healthcare] an older stage link still opens its box, and the arrow key moves to the next box', /Close enough/.test(nextBox) && /#\/healthcare\/stages\/knowledge\/retrieve\/floor$/.test(page.url()), `${nextBox} · ${page.url().split('#')[1]}`);
+  ok('[healthcare] an older stage link still opens its box, and the arrow key moves to the next box', /close enough/.test(nextBox) && /#\/healthcare\/stages\/knowledge\/retrieve\/floor$/.test(page.url()), `${nextBox} · ${page.url().split('#')[1]}`);
   await page.goto(`${BASE}#/healthcare/stages/workflow/verify/check1`);
-  await page.waitForFunction(() => document.querySelector('.stg-detail h2')?.textContent === 'Every rule passes?');
+  await page.waitForFunction(() => document.querySelector('.stg-detail h2')?.textContent === 'Does it follow every rule?');
   ok('[healthcare] a path link opens the right box with its computed check', /FAIL/.test(await page.locator('.stg-detail').innerText()));
   await page.locator('.view-switch button', { hasText: 'System map' }).click();
   await page.waitForSelector('main[data-arch="healthcare"] svg.diagram g.node');

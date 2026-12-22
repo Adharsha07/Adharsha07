@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useState } from 'react';
+import { Fragment, useId, useMemo, useState, type ReactNode } from 'react';
 import type { Layers } from '../core/types';
 import { glossParts } from '../data/glossary';
 
@@ -35,6 +35,18 @@ export function Glossed({ text, lead }: { text: string; lead?: string }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Everyday words above the full technical detail (text, lists, code). Without everyday words, only the detail. */
+export function PlainFirst({ plain, under = 3, children }: { plain?: string; under?: 2 | 3; children: ReactNode }) {
+  const H = under === 2 ? 'h3' : 'h4';
+  if (!plain) return <>{children}</>;
+  return (
+    <div className="layers plain-first">
+      <section className="layer layer-plain"><H>In plain words</H><p>{plain}</p></section>
+      <section className="layer layer-tech"><H>Technical</H>{children}</section>
     </div>
   );
 }

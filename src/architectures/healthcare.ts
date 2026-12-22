@@ -15,6 +15,8 @@ import { caseList, gateTable, scoreOf, suiteDiff } from './healthcareEvals';
 import { f, json, payload, table, zone } from './helpers';
 import { healthLessons } from './healthcareLessons';
 import { healthcarePipelines } from './healthcareStages';
+import { PLAIN_LESSONS } from './healthcareDeepBoxes';
+import { PLAIN_BOXES, PLAIN_BRANCHES, PLAIN_IN_OUT, PLAIN_PATHS, PLAIN_STOPS } from './healthcareDeepStages';
 import { NODE_LAYERS, STAGE_LAYERS } from './healthcareLayers';
 
 /** Plain names of the wide bands. The small single-box bands keep their technical name only: the box says the rest. */
@@ -37,7 +39,7 @@ export default function buildHealthcare(): Architecture {
   const Y = { P: 66, S: 196, M: 358, B: 498, L: 638, C: 778, E: 944 }; // people, spine, modules, backends, models, safety, evaluation
   const H = 72;
 
-  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases'], size: { w?: number; h?: number } = {}): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: L[id], layers: NODE_LAYERS[id], ...size });
+  const mk = (id: string, label: string, sub: string, kind: NodeDef['kind'], zoneId: string, x: number, y: number, phases: NodeDef['phases'], size: { w?: number; h?: number } = {}): NodeDef => ({ id, label, sub, kind, zone: zoneId, x, y, phases, lesson: { ...L[id], plain: PLAIN_LESSONS[id] }, layers: NODE_LAYERS[id], ...size });
   const person = (id: string, label: string, sub: string, x: number) => mk(id, label, sub, 'client', 'z-staff', x, Y.P, ['request'], { w: 208, h: 56 });
 
   const nodes: NodeDef[] = [
@@ -624,12 +626,26 @@ export default function buildHealthcare(): Architecture {
     ],
     size: { w: 1352, h: 1040 },
     zones: zones.map((z) => ({ ...z, plain: BAND_NAMES[z.id] })), nodes, edges,
-    scenarios: withPlain([policy, analytics, forecast, documents, workflow, denied, unclear, blocked, prepare, evaluation, auditOps], HEALTHCARE_NAMES, HEALTHCARE_STEPS),
+    scenarios: withPlain([policy, analytics, forecast, documents, workflow, denied, unclear, blocked, prepare, evaluation, auditOps], HEALTHCARE_NAMES, HEALTHCARE_STEPS)
+      .map((s) => ({ ...s, steps: s.steps.map((st) => (st.error ? { ...st, error: { ...st.error, plain: PLAIN_STOPS[s.id] } } : st)) })),
     segments: HEALTHCARE_SEGMENTS, quiz: HEALTHCARE_QUIZ, ask: healthcareAsk(idx, hist),
     data: {},
     defaultScenario: 'policy',
-    // every stage carries its plain-English and technical layers (see healthcareLayers.ts)
-    pipelines: healthcarePipelines().map((p) => ({ ...p, stages: p.stages.map((s) => ({ ...s, layers: STAGE_LAYERS[s.id] })) })),
+    // every stage, and every box in it, carries its plain-English and technical layers
+    pipelines: healthcarePipelines().map((p) => ({
+      ...p,
+      plain: PLAIN_PATHS[p.id],
+      stages: p.stages.map((s) => ({
+        ...s,
+        layers: STAGE_LAYERS[s.id],
+        plainIO: PLAIN_IN_OUT[s.id],
+        steps: s.steps.map((b) => {
+          const [short, text] = PLAIN_BOXES[s.id][`${p.id}:${b.id}`] ?? PLAIN_BOXES[s.id][b.id];
+          const exit = b.branch && { ...b.branch, plain: PLAIN_BRANCHES[`${s.id}/${b.id}`] ?? PLAIN_BRANCHES[`${s.id}/${b.id}:${b.branch.answer}`] };
+          return { ...b, plain: { short, text }, ...(exit && { branch: exit }) };
+        }),
+      })),
+    })),
   };
 }
 

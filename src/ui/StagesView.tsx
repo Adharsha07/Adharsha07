@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import type { Architecture, Pipeline, Stage, StageStep, StageStepKind } from '../core/types';
 import { PHASE_META } from '../core/types';
 import { PayloadView } from './Payload';
-import { LayerBlocks, TechChip } from './Layers';
+import { Both } from './Controls';
+import { Glossed, LayerBlocks, PlainFirst, TechChip } from './Layers';
 import { nodeName } from '../core/graph';
 import { ViewSwitch, type Go } from './ViewSwitch';
 import { useTitle } from './useTitle';
@@ -84,8 +85,9 @@ export default function StagesView({ arch, paths, pos, onPos, go }: { arch: Arch
               </button>
             ))}
           </div>
-          <p className="scn-blurb"><b>{pipeline.title}.</b> {pipeline.intro}</p>
-          <p className="scn-blurb small">{pipeline.example}</p>
+          {pipeline.plain
+            ? <Both plain={pipeline.plain} title={pipeline.title} tech={`${pipeline.intro} ${pipeline.example}`} under={2} />
+            : <><p className="scn-blurb"><b>{pipeline.title}.</b> {pipeline.intro}</p><p className="scn-blurb small">{pipeline.example}</p></>}
         </div>
 
         <nav className="stg-rail" aria-label="Stages">
@@ -113,7 +115,10 @@ export default function StagesView({ arch, paths, pos, onPos, go }: { arch: Arch
           <p className="stg-q">{stage.question}</p>
           {stage.layers ? <LayerBlocks layers={stage.layers} under={3} /> : <p>{stage.summary}</p>}
           {stage.note && <p className="small muted stg-note">{stage.note}</p>}
-          <p className="stg-io"><span><b>In:</b> {stage.input}</span> <span aria-hidden="true">→</span> <span><b>Out:</b> {stage.output}</span></p>
+          <div className="stg-io">
+            <p><span><b>In:</b> {stage.plainIO?.[0] ?? stage.input}</span> <span aria-hidden="true">→</span> <span><b>Out:</b> {stage.plainIO?.[1] ?? stage.output}</span></p>
+            {stage.plainIO && <p className="fc-tech"><span className="sr-only">Technical: </span>{stage.input} → {stage.output}</p>}
+          </div>
 
           {stage.explainer && (
             <details className="stg-why" open>
@@ -132,13 +137,14 @@ export default function StagesView({ arch, paths, pos, onPos, go }: { arch: Arch
                   <button className={`fc-box kind-${s.kind} ${s.id === step.id ? 'on' : ''}`} aria-pressed={s.id === step.id} onClick={() => pick({ path: P, stage: stage.id, step: s.id })}>
                     <span className="fc-bg" aria-hidden="true" />
                     <span className="fc-kind">{i + 1} · {KIND_LABEL[s.kind]}</span>
-                    <span className="fc-label">{s.label}</span>
+                    <span className="fc-label">{s.plain?.short ?? s.label}</span>
+                    {s.plain && <span className="fc-tech">{s.label}</span>}
                     <span className="fc-does">{s.does}</span>
                   </button>
                   {s.branch && (
                     <div className="fc-branch">
                       <span className="fc-arrow" aria-hidden="true"><b>{s.branch.answer}</b></span>
-                      <span className="fc-side"><span className="sr-only">If {s.branch.answer.toLowerCase()}: </span>{s.branch.to}</span>
+                      <span className="fc-side"><span className="sr-only">If {s.branch.answer.toLowerCase()}: </span>{s.branch.plain ?? s.branch.to}{s.branch.plain && <span className="fc-tech">{s.branch.to}</span>}</span>
                     </div>
                   )}
                   {i < stage.steps.length - 1 && <span className="fc-down" aria-hidden="true">{cont && <b>{cont}</b>}</span>}
@@ -167,28 +173,25 @@ export default function StagesView({ arch, paths, pos, onPos, go }: { arch: Arch
         <div className="pane" ref={paneRef}>
           <div className="panel-body stg-detail">
             <div className="kicker"><span className={`fc-chip kind-${step.kind}`}>{KIND_LABEL[step.kind]}</span> <span>Stage {si + 1}: {stage.short}</span></div>
-            <h2>{step.label}</h2>
-            <p className="tagline">{step.does}</p>
+            <h2>{step.plain?.short ?? step.label}</h2>
+            {step.plain ? <TechChip text={step.label} /> : <p className="tagline">{step.does}</p>}
             {step.branch && (
               <p className="route">
                 <b>{step.branch.answer === 'No' ? 'Yes' : 'No'}:</b> continue to the next box. <br />
-                <b>{step.branch.answer}:</b> {step.branch.to}.
+                <b>{step.branch.answer}:</b> {step.branch.plain ?? step.branch.to}.{step.branch.plain && <span className="fc-tech">{step.branch.to}</span>}
               </p>
             )}
-            <h3 className="k">What happens</h3>
-            <ol className="steps">{step.what.map((w) => <li key={w}>{w}</li>)}</ol>
-            <h3 className="k">Why</h3>
-            <p>{step.why}</p>
+            <PlainFirst plain={step.plain?.text} under={2}>
+              <h4 className="k">What happens</h4>
+              <ol className="steps">{step.what.map((w) => <li key={w}><Glossed text={w} /></li>)}</ol>
+              <h4 className="k">Why</h4>
+              <Glossed key={step.why} text={step.why} />
+              {step.watch && <><h4 className="k">Watch out</h4><div className="stg-watch"><Glossed key={step.watch} text={step.watch} /></div></>}
+            </PlainFirst>
             {step.examples && step.examples.length > 0 && (
               <>
                 <h3 className="k">Worked example</h3>
                 {step.examples.map((p) => <PayloadView key={p.title} p={p} />)}
-              </>
-            )}
-            {step.watch && (
-              <>
-                <h3 className="k">Watch out</h3>
-                <p className="stg-watch">{step.watch}</p>
               </>
             )}
             <div className="stg-nav">

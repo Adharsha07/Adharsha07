@@ -34,7 +34,7 @@ I build hands-on AI engineering projects: search and retrieval, answers grounded
 
 ## AI Architecture Explorer
 
-An interactive, captioned map of how AI applications work end to end: the systems that prepare data, the path a request takes, how the model or index is used, and how operators monitor the result. Open it, press **Play**, and click any component to see what arrives, what happens inside, what leaves, why it exists, its tradeoffs and how it fails. Every component, stage and step is explained twice, side by side: in plain words and in technical terms.
+An interactive, captioned map of how AI applications work end to end: the systems that prepare data, the path a request takes, how the model or index is used, and how operators monitor the result. Open it, press **Play**, and click any component to see what arrives, what happens inside, what leaves, why it exists, its tradeoffs and how it fails. Every component, stage and step is explained twice, side by side: in plain words and in technical terms. In the hospital assistant this goes all the way down: the six questions about each component and every box of the stage flowcharts have both versions too.
 
 Everything runs in the browser. There is no backend, no API key and no network call. All data is fictional and every simulated part is labelled.
 
