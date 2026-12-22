@@ -66,6 +66,7 @@ export function healthLessons(): Record<string, Lesson> {
 
     /* ---------------- front door ---------------- */
     ui: {
+      widgets: ['health.claim'],
       tagline: 'One front door for five capabilities.',
       arrives: 'A response: the answer or report, its sources, the checks it passed and the name of any approver.',
       happens: ['Sign the user in through the hospital identity provider.', 'Send the question over HTTPS.', 'Show answers with their sources and check results, and show a clarifying question or a refusal in plain words.'],
@@ -201,6 +202,7 @@ export function healthLessons(): Record<string, Lesson> {
       failure: 'If the document is missing or unreadable, the module says so. It never guesses.',
     },
     forecast: {
+      widgets: ['health.guess'],
       tagline: 'Asks a managed model for the coming week and reports the uncertainty.',
       arrives: 'The redacted question, already identified as a forecast request.',
       happens: ['Read the daily arrival counts: aggregate only, no patient data.', 'Send them to the managed prediction endpoint.', 'Attach how accurate the method has been recently.'],
@@ -212,6 +214,7 @@ export function healthLessons(): Record<string, Lesson> {
 
     /* ---------------- stores, agents and models ---------------- */
     chroma: {
+      widgets: ['health.library'],
       tagline: 'A vector store of policy passages with version metadata.',
       arrives: 'Passages and their embeddings, loaded ahead of time; queries at request time.',
       happens: ['Embed the query.', 'Rank passages by cosine similarity.', `Keep the top ${POLICY_SEARCH.k} at or above ${POLICY_SEARCH.floor}.`, 'Return each passage with its policy id, version, owner and effective date.'],
@@ -377,6 +380,7 @@ export function healthLessons(): Record<string, Lesson> {
       ].join('\n') }],
     },
     evals: {
+      widgets: ['health.exam'],
       tagline: 'Runs the practice exam on every change, and marks a sample of real answers every day. (Not in the source flowchart; added to explain evaluation.)',
       arrives: 'Ahead of a release: the test set and the proposed change. In operations: a small sample of real answers with the results of their checks.',
       happens: [

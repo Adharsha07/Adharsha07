@@ -19,6 +19,7 @@ const bad = [];
 const assets = [];
 async function open(opts = LAPTOP) {
   const page = await (await browser.newContext(opts)).newPage();
+  page.setDefaultTimeout(10000);
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push('console: ' + m.text()));
   page.on('response', (r) => { const u = r.url(); if (u.startsWith(new URL(BASE).origin)) { assets.push(u); if (r.status() >= 400) bad.push(`${r.status()} ${u}`); } });
@@ -33,7 +34,9 @@ const tooWide = (page) => page.evaluate(() => document.documentElement.scrollWid
 async function home() {
   const page = await open();
   await page.goto(BASE);
-  await page.waitForSelector('main[data-view="start"] .seg-card');
+  await page.waitForSelector('main[data-view="start"] .pic');
+  await page.locator('.seg-all summary').click();
+  await page.waitForSelector('.seg-card');
   ok('home opens on the overview in numbered segments', (await page.locator('.seg-card').count()) === 7);
   const base = new URL(BASE).pathname;
   const files = await page.$$eval('script[src], link[href]', (els) => els.map((e) => e.getAttribute('src') || e.getAttribute('href')));
@@ -259,7 +262,6 @@ async function stages() {
 async function tourAndQuiz() {
   const page = await open({ ...LAPTOP, reducedMotion: 'reduce' });
   await page.goto(BASE);
-  await page.waitForSelector('.seg-card');
   await page.locator('.start-act .btn.primary').click();
   const segments = [];
   for (let i = 0; i < 7; i++) {
@@ -306,6 +308,53 @@ async function tourAndQuiz() {
   ok('[healthcare] scores survive a refresh and can be cleared', /of 7 ?segments understood/.test(score) && left === 0 && (await page.locator('.res li.todo').count()) === 8, score);
 }
 
+/** The first page: the whole system in one picture, and a question that lights up its way through it. */
+async function askPicture() {
+  const page = await open();
+  await page.goto(BASE);
+  await page.waitForSelector('.pic .tile');
+  const tiles = await page.$$eval('.pic .tile', (t) => t.map((x) => [!!x.querySelector('b + span')?.textContent, !!x.querySelector('small')?.textContent]));
+  ok('[healthcare] one picture shows all seven segments, each in plain words and with its technical name', tiles.length === 7 && tiles.flat().every(Boolean));
+  const ends = [];
+  const chips = page.locator('.ask-form .presets button');
+  for (let i = 0, n = await chips.count(); i < n; i++) {
+    await chips.nth(i).click();
+    await page.waitForSelector('.stops li', { state: 'detached' });
+    await page.waitForSelector('.stops li');
+    ends.push([await page.locator('.tile.lit').count(), await page.locator('.stops li').count(), await page.locator('.tile[class*="end-"]').count()].join('/'));
+  }
+  ok('[healthcare] each example question lights up its way, and shows where it stops', ends.join(' ') === '6/6/0 6/6/0 6/6/0 6/6/1 6/6/1 3/3/1 2/2/1', ends.join(' '));
+  await page.fill('.ask-row input', 'hello there');
+  await page.keyboard.press('Enter');
+  await page.locator('.choices button').first().click();
+  await page.waitForFunction(() => document.querySelectorAll('.stops li').length === 6);
+  ok('[healthcare] an unclear question is asked back, and goes on after a choice', true);
+  await page.locator('.pic .tile').nth(2).click();
+  await page.waitForSelector('.tour svg.diagram');
+  const opened = page.url().split('/').pop();
+  await page.goBack();
+  await page.waitForSelector('.stops li');
+  ok('[healthcare] a part of the picture opens its segment, and the question is still there on the way back', opened === 'router' && (await page.inputValue('.ask-row input')) === 'hello there', opened);
+}
+
+/** Every segment has something to try, and it opens in place. */
+async function tryHere() {
+  const page = await open();
+  const said = {};
+  for (const s of ['people', 'door', 'router', 'work', 'data', 'safety', 'quality']) {
+    await page.goto(`${BASE}#/healthcare/tour/${s}`);
+    await page.waitForFunction((x) => location.hash.endsWith(x) && document.querySelector('.tour .tool-list.here button'), s);
+    await page.locator('.tool-list.here > li > button').first().click();
+    await page.waitForSelector('.try-it .widget');
+    if (s === 'work') { await page.locator('#hg-n').fill('171'); await page.getByRole('button', { name: 'Show the forecast' }).click(); }
+    if (s === 'quality') await page.getByRole('button', { name: 'Careful fix' }).click();
+    said[s] = oneLine(await page.locator('.try-it').innerText());
+    if (!page.url().endsWith(`tour/${s}`)) said[s] = '';
+  }
+  ok('[healthcare] each of the seven segments has a tool that opens in place', Object.values(said).every(Boolean));
+  ok('[healthcare] the four small tools give the right result', /You are turned away/.test(said.people) && /Exactly your number/.test(said.work) && /Closest page: Deterioration/.test(said.data) && /10 of 10 right: it may go live/.test(said.quality));
+}
+
 async function reducedMotion() {
   const page = await open({ ...LAPTOP, reducedMotion: 'reduce' });
   await page.goto(`${BASE}#/rag/ask/2`);
@@ -324,6 +373,14 @@ async function phone() {
     if ((await tooWide(page)) > 0) wide.push(h || 'home');
   }
   ok('phone: no page scrolls sideways', !wide.length, wide.join(' '));
+  const hidden = [];
+  for (const s of ['people', 'door', 'router', 'work', 'data', 'safety', 'quality']) {
+    await page.goto(`${BASE}?p=${s}#/healthcare/tour/${s}`);
+    await page.waitForSelector('.tour-plain .layer-plain');
+    const cut = await page.evaluate(() => document.querySelector('.tour-plain .layer-plain').getBoundingClientRect().bottom - document.querySelector('.seg-nav').getBoundingClientRect().top);
+    if (cut > 0) hidden.push(`${s} by ${Math.round(cut)}px`);
+  }
+  ok('phone: the plain words of every segment are on the first screen', !hidden.length, hidden.join(', '));
   await page.goto(`${BASE}#/healthcare/stages/analytics/query/lint`);
   await page.waitForSelector('.fc-row.has-branch');
   ok('phone: a branch sits under its decision', await page.$eval('.fc-row.has-branch', (r) => r.querySelector('.fc-branch').getBoundingClientRect().top >= r.querySelector('.fc-box').getBoundingClientRect().bottom - 1));
@@ -337,7 +394,7 @@ async function phone() {
 
 (async () => {
   browser = await chromium.launch();
-  const parts = { home, playback, tools, hospitalTools, stages, tourAndQuiz, reducedMotion, phone };
+  const parts = { home, playback, tools, hospitalTools, stages, askPicture, tryHere, tourAndQuiz, reducedMotion, phone };
   ['rag', 'prediction', 'agent', 'healthcare'].forEach((id) => { parts[`walkthroughs of ${id}`] = () => walkthroughs(id); });
   await Promise.all(Object.entries(parts).map(([name, part]) => part().catch((e) => ok(`the part “${name}” runs to its end`, false, e.message.split('\n')[0]))));
 

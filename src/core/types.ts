@@ -59,7 +59,9 @@ export interface Segment extends Layers {
   /** One plain sentence, and the technical version, for the overview page. */
   short: string;
   shortTech: string;
-  /** What happens here to the one question the overview follows. */
+  /** A few words for its place in the picture of the whole system, plain and technical. */
+  tile: { plain: string; tech: string };
+  /** What happens here to one question, followed through the whole tour. */
   example: string;
   /** Component ids. Every component belongs to exactly one segment. */
   nodes: string[];
@@ -316,6 +318,43 @@ export interface Architecture<D = unknown> {
   segments?: Segment[];
   /** Optional quiz: a quick check per segment and the whole journey put in order. Needs `segments`. */
   quiz?: Quiz;
+  /** Optional: type a question on the first page and follow it through the segments. Needs `segments`. */
+  ask?: Ask;
+}
+
+/** What happened to a question in one segment, in both layers. */
+export interface Stop {
+  /** Segment id. */
+  segment: string;
+  plain: string;
+  technical: string;
+}
+
+/** How a question ended: answered, waiting for a person, asked back, refused, or honestly not known. */
+export type TripEnd = 'answer' | 'person' | 'asks' | 'refused' | 'unknown';
+
+/** The way of one question through the segments. Its last stop is where it ended. */
+export interface Trip {
+  stops: Stop[];
+  end: TripEnd;
+  title: string;
+  /** What the person sees. */
+  text: string;
+  /** Short facts under the text, such as rows of a table. */
+  lines?: string[];
+  source?: string;
+  technical: string;
+  /** Asked back: what the person can choose from. */
+  choices?: { id: string; label: string }[];
+}
+
+export interface Ask {
+  /** The whole system in one technical sentence, next to the architecture's plain one. */
+  technical: string;
+  roles: { id: string; label: string }[];
+  examples: { label: string; text: string; role: string }[];
+  /** `choice` is what the person picked when asked back. */
+  run: (text: string, role: string, choice?: string) => Trip;
 }
 
 /** Why the right answer is right, told in both layers like everything else. */

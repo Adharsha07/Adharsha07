@@ -10,6 +10,10 @@ export const TOOLS: Record<string, Tool> = {
   'health.phi': { name: 'Hide the names in a sentence', hint: 'Type a sentence about a patient and watch the private parts get covered.' },
   'health.intent': { name: 'Which department gets your question?', hint: 'Type any question and see which clue words decide where it goes.' },
   'health.review': { name: 'When must a person look?', hint: 'Change what the answer would do, or how sure the AI is, and see when a person has to step in.' },
+  'health.claim': { name: 'Try to cheat the app', hint: 'Pretend to be somebody else, and see which part of the message the system believes.' },
+  'health.guess': { name: 'Beat the forecast', hint: 'How many patients will come next Monday? Slide to your guess, then compare it with the forecast.' },
+  'health.library': { name: 'Ask the library', hint: 'Ask in your own words and see which page comes closest, even when the words are different.' },
+  'health.exam': { name: 'Mark the exam', hint: 'Pick a change to the router and see which exam questions it fixes or breaks. May it go live?' },
 
   'rag.docs': { name: 'Read the help pages', hint: 'These are the pages every answer comes from. Pick one to read it.' },
   'rag.chunker': { name: 'Cut a page into pieces', hint: 'Make the pieces smaller or larger. Can you keep the important fact in one piece?' },

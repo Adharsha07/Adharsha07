@@ -1,3 +1,4 @@
+import { healthcareAsk } from './healthcareAsk';
 import { HEALTHCARE_QUIZ } from './healthcareQuiz';
 import { HEALTHCARE_SEGMENTS } from './healthcareSegments';
 import { HEALTHCARE_NAMES, HEALTHCARE_STEPS } from './healthcareSteps';
@@ -624,7 +625,7 @@ export default function buildHealthcare(): Architecture {
     size: { w: 1352, h: 1040 },
     zones: zones.map((z) => ({ ...z, plain: BAND_NAMES[z.id] })), nodes, edges,
     scenarios: withPlain([policy, analytics, forecast, documents, workflow, denied, unclear, blocked, prepare, evaluation, auditOps], HEALTHCARE_NAMES, HEALTHCARE_STEPS),
-    segments: HEALTHCARE_SEGMENTS, quiz: HEALTHCARE_QUIZ,
+    segments: HEALTHCARE_SEGMENTS, quiz: HEALTHCARE_QUIZ, ask: healthcareAsk(idx, hist),
     data: {},
     defaultScenario: 'policy',
     // every stage carries its plain-English and technical layers (see healthcareLayers.ts)

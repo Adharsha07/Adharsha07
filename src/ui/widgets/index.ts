@@ -2,3 +2,4 @@
 import './ragWidgets';
 import './mlWidgets';
 import './healthWidgets';
+import './healthSmallWidgets';

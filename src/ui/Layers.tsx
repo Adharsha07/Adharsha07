@@ -44,15 +44,20 @@ export function TechChip({ text }: { text: string }) {
   return <p className="tech-chip"><span className="sr-only">Technical name: </span>{text}</p>;
 }
 
-/** In plain words, an everyday comparison, and the technical version: always shown together. `under` is the heading level above it. */
-export function LayerBlocks({ layers, under = 2 }: { layers: Layers; under?: 2 | 3 }) {
+/**
+ * In plain words, an everyday comparison, and the technical version: always shown together. `under` is the heading level
+ * above it. `rest` leaves out the plain words, for a page that has already shown them further up.
+ */
+export function LayerBlocks({ layers, under = 2, rest }: { layers: Layers; under?: 2 | 3; rest?: boolean }) {
   const H = under === 2 ? 'h3' : 'h4';
   return (
     <div className="layers">
-      <section className="layer layer-plain">
-        <H>In plain words</H>
-        <p>{layers.plain}</p>
-      </section>
+      {!rest && (
+        <section className="layer layer-plain">
+          <H>In plain words</H>
+          <p>{layers.plain}</p>
+        </section>
+      )}
       <section className="layer layer-like">
         <H>It’s like…</H>
         <p>{layers.like}</p>
