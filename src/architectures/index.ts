@@ -12,7 +12,7 @@ export interface ArchEntry {
 
 /**
  * Register an architecture here. Each definition is built lazily (and once) so the first screen stays fast.
- * See README: "Add an architecture".
+ * See docs/architecture-explorer.md: "Add an architecture".
  */
 export const REGISTRY: ArchEntry[] = [
   { id: 'healthcare', name: 'Hospital assistant', short: 'Healthcare AI assistant', blurb: 'Role-aware assistant with PHI guardrails, intent routing, five capabilities and human review', load: () => import('./healthcare').then((m) => m.default()) },

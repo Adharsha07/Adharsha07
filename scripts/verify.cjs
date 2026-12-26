@@ -1,5 +1,5 @@
 /* End-to-end verification against a running preview or the deployed site.
-   Usage: node scripts/verify.cjs <base-url-with-subpath>   (needs playwright; see README "Verify a build")
+   Usage: node scripts/verify.cjs <base-url-with-subpath>   (needs playwright; see docs/architecture-explorer.md, "Verify a build")
    The parts run side by side, each in a browser context of its own, so the whole check takes well under a minute. */
 const { chromium } = require('playwright');
 
